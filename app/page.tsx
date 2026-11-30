@@ -1,0 +1,106 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Sidebar from "@/components/Sidebar";
+import ChatWindow from "@/components/ChatWindow";
+import SettingsModal from "@/components/SettingsModal";
+import { useConversations } from "@/hooks/useConversations";
+import { AgentSettings, DEFAULT_SETTINGS, ChatMessage } from "@/lib/types";
+import { loadSettings, saveSettings } from "@/lib/settings";
+
+export default function Home() {
+  const [settings, setSettings] = useState<AgentSettings>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    setSettings(loadSettings());
+    // على الجوال: ابدأ بشريط مغلق
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  }, []);
+
+  const { conversations, active, activeId, loaded, createConversation, selectConversation, deleteConversation, persistMessages } =
+    useConversations(settings.model);
+
+  const handleSaveSettings = useCallback((s: AgentSettings) => {
+    setSettings(s);
+    saveSettings(s);
+  }, []);
+
+  const handleMessagesChange = useCallback(
+    (conversationId: string, messages: ChatMessage[], firstUserText?: string) => {
+      void persistMessages(conversationId, messages, firstUserText);
+    },
+    [persistMessages]
+  );
+
+  const handleNew = useCallback(() => {
+    createConversation();
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  }, [createConversation]);
+
+  // أنشئ محادثة أولى تلقائياً عند أول تشغيل
+  useEffect(() => {
+    if (loaded && conversations.length === 0) createConversation();
+  }, [loaded, conversations.length, createConversation]);
+
+  return (
+    <div className="flex h-[100dvh] overflow-hidden bg-white dark:bg-[#212121]">
+      {/* طبقة تعتيم للجوال */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-30 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <Sidebar
+        open={sidebarOpen}
+        conversations={conversations}
+        activeId={activeId}
+        onToggle={() => setSidebarOpen((v) => !v)}
+        onNew={handleNew}
+        onSelect={(id) => {
+          selectConversation(id);
+          if (window.innerWidth < 768) setSidebarOpen(false);
+        }}
+        onDelete={deleteConversation}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <main className="flex-1 flex flex-col min-w-0">
+        {/* شريط علوي مصغر للجوال */}
+        <div className="md:hidden flex items-center justify-between px-3 py-2 border-b border-zinc-200 dark:border-white/10">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="text-sm px-3 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10"
+          >
+            ☰ القائمة
+          </button>
+          <button
+            onClick={handleNew}
+            className="text-sm px-3 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10"
+          >
+            ＋ جديد
+          </button>
+        </div>
+
+        {loaded && (
+          <ChatWindow
+            conversationId={activeId}
+            initialMessages={active?.messages ?? []}
+            settings={settings}
+            onMessagesChange={handleMessagesChange}
+          />
+        )}
+      </main>
+
+      <SettingsModal
+        open={settingsOpen}
+        initial={settings}
+        onClose={() => setSettingsOpen(false)}
+        onSave={handleSaveSettings}
+      />
+    </div>
+  );
+}
