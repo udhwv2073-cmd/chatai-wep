@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { MessageSquare, PanelRightClose, PanelRightOpen, Plus, Settings, Sun, Moon, Trash2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Conversation } from "@/lib/types";
@@ -27,6 +28,13 @@ export default function Sidebar({
   onOpenSettings,
 }: Props) {
   const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isDark = mounted ? theme === "dark" : true;
 
   return (
     <>
@@ -100,11 +108,11 @@ export default function Sidebar({
               {/* الأسفل: الثيم + الإعدادات */}
               <div className="p-2 border-t border-zinc-200 dark:border-white/10 space-y-1">
                 <button
-                  onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                  onClick={() => setTheme(isDark ? "light" : "dark")}
                   className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm hover:bg-zinc-200 dark:hover:bg-white/10"
                 >
-                  {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-                  {theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
+                  {isDark ? <Sun size={16} /> : <Moon size={16} />}
+                  {isDark ? "الوضع النهاري" : "الوضع الليلي"}
                 </button>
                 <button
                   onClick={onOpenSettings}
