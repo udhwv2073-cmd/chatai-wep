@@ -317,18 +317,30 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
             </div>
           </section>
 
-          {/* 4 — الموديل المختار */}
+          {/* 4 — الموديل المختار: قائمة اختيار قابلة للبحث */}
           <section className="space-y-3">
             <p className="text-[13px] font-semibold">3️⃣ الموديل المختار</p>
             <label className="block">
               <input
                 value={form.model}
                 onChange={set("model")}
-                placeholder="اختر من القائمة أعلاه"
+                placeholder="اختر من القائمة أعلاه أو اكتب اسم الموديل"
                 dir="ltr"
+                list="provider-models-list"
+                autoComplete="off"
                 className="w-full rounded-xl border border-emerald-500/50 dark:border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-500/5 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
+              <datalist id="provider-models-list">
+                {models.slice(0, 500).map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
             </label>
+            {models.length > 0 && form.model.trim() && !models.includes(form.model.trim()) && (
+              <p className="text-xs leading-5 rounded-lg px-3 py-2 border bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300" role="alert">
+                تنبيه: هذا الموديل غير موجود في قائمة المزود ({models.length} موديل). قد يفشل الرد بخطأ 404 — اختر اسماً من القائمة أعلاه.
+              </p>
+            )}
             <label className="block">
               <span className="text-[13px] font-medium mb-1.5 block">System Prompt</span>
               <textarea

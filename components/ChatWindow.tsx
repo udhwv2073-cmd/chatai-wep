@@ -146,6 +146,10 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           {error && (() => {
             // useChat قد يعيد JSON نصي {"error":"..."} — استخرج الرسالة العربية منه
             const raw = error.message || "حدث خطأ من المزود.";
+            // سجل التشخيص في console — بدون المفتاح أبداً
+            if (typeof window !== "undefined") {
+              console.error("[chat] request failed:", { model: settings.model, baseURL: settings.baseURL, message: raw.slice(0, 500) });
+            }
             const m = /"error"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
             let friendly = raw;
             if (m) {
@@ -162,6 +166,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
                 <p className="break-words">{friendly}</p>
                 <button
                   onClick={() => reload()}
+                  aria-label="إعادة المحاولة — إعادة إرسال نفس الرسالة"
                   className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white transition"
                 >
                   <RotateCcw size={13} />

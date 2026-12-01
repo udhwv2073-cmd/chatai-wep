@@ -126,17 +126,17 @@ function textToDataStream(text: string): Response {
 }
 
 function friendlyError(status: number, raw: string): string {
+  const clean = raw.slice(0, 300).trim();
   if (status === 401 || status === 403)
-    return "المفتاح (API Key) مرفوض من المزود (401/403). تحقق أن المفتاح صحيح وكامل وأنه يخص هذا المزود.";
+    return `خطأ ${status}: المفتاح غير صالح أو مرفوض من المزود. تحقق أن المفتاح صحيح وكامل وأنه يخص هذا المزود.`;
   if (status === 404)
-    return "الرابط أو الموديل غير موجود (404). تحقق من Base URL واسم الموديل — اضغط «اختبار الربط» في الإعدادات لجلب القائمة الصحيحة.";
+    return `خطأ 404: الموديل أو الرابط غير موجود. تحقق من Base URL واسم الموديل — اضغط «اختبار الربط» في الإعدادات لجلب القائمة الصحيحة.`;
   if (status === 429)
-    return "تجاوزت حد الاستخدام (429). انتظر قليلاً أو تحقق من رصيدك لدى المزود.";
-  if (status === 400)
-    return `طلب مرفوض من المزود (400): ${raw.slice(0, 300)}`;
+    return `خطأ 429: تجاوزت حد الاستخدام أو الرصيد. انتظر قليلاً أو تحقق من رصيدك لدى المزود.`;
+  if (status === 400) return `خطأ 400: طلب مرفوض من المزود${clean ? ` — ${clean}` : ""}.`;
   if (status >= 500)
-    return "خطأ من خوادم المزود — حاول مجدداً بعد قليل.";
-  return raw.slice(0, 300) || "خطأ غير معروف من المزود.";
+    return `خطأ ${status}: مشكلة عند خوادم المزود — حاول مجدداً بعد قليل.`;
+  return clean ? `خطأ ${status}: ${clean}` : `خطأ ${status}: خطأ غير معروف من المزود.`;
 }
 
 export async function POST(req: Request) {
@@ -207,8 +207,12 @@ export async function POST(req: Request) {
       const errText = await res.text().catch(() => "");
       return new Response(friendlyError(res.status, errText), { status: res.status });
     } catch (fallbackErr) {
-      console.error("[/api/chat] agent fetch error:", fallbackErr);
-      return new Response("تعذر الوصول للوكيل — تحقق من الرابط وأن الـ workflow نشط.", { status: 502 });
+      // بدون المفتاح: نسجل الرابط والرسالة فقط
+      console.error("[/api/chat] agent fetch error:", {
+        baseURL,
+        message: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+      });
+      return new Response("خطأ 502: تعذر الوصول للوكيل — تحقق من الرابط وأن الـ workflow نشط.", { status: 502 });
     }
   }
 
@@ -220,7 +224,12 @@ export async function POST(req: Request) {
       messages,
       // أخطاء الستريم تحدث أثناء القراءة لا لحظة الإنشاء — نحوّلها لرسالة عربية
       onError({ error }) {
-        console.error("[/api/chat] stream error:", error);
+        // سجل كامل للتشخيص — بدون المفتاح أبداً (error لا يحتويه، ونتجنب طباعته هنا)
+        console.error("[/api/chat] stream error:", {
+          baseURL,
+          model: modelName,
+          message: error instanceof Error ? error.message : String(error),
+        });
       },
     });
     return result.toDataStreamResponse({
@@ -233,7 +242,8 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
-    console.error("[/api/chat] stream setup error:", message);
+    // سجل كامل بدون المفتاح
+    console.error("[/api/chat] stream setup error:", { baseURL, model: modelName, message });
     // خطأ واضح للواجهة بدل التعليق — نص عادي ليظهر في بطاقة الخطأ كما هو
     const statusMatch = /status\s*(\d{3})/i.exec(message);
     const parsedStatus = statusMatch ? parseInt(statusMatch[1], 10) : 500;
