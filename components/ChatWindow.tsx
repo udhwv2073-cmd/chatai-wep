@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useChat } from "ai/react";
-import { Sparkles, Square } from "lucide-react";
+import { Sparkles, Square, AlertTriangle, RotateCcw } from "lucide-react";
 import MessageBubble from "./MessageBubble";
 import ChatInput from "./ChatInput";
 import { AgentSettings } from "@/lib/types";
@@ -17,8 +17,10 @@ interface Props {
 
 export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [stickToBottom, setStickToBottom] = useState(true);
 
-  const { messages, input, setInput, handleSubmit, isLoading, stop, setMessages } = useChat({
+  const { messages, input, setInput, handleSubmit, isLoading, stop, setMessages, error, reload } = useChat({
     api: "/api/chat",
     body: {
       baseURL: settings.baseURL,
@@ -26,18 +28,9 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
       model: settings.model,
       systemPrompt: settings.systemPrompt,
     },
-    initialMessages: initialMessages.map((m) => ({
-      id: m.id,
-      role: m.role as "user" | "assistant" | "system",
-      content: m.content,
-    })),
-    onFinish: (msg) => {
-      // يُحفظ تلقائياً عبر useEffect أدناه عند تغير messages
-      void msg;
-    },
   });
 
-  // عند تبديل المحادثة: حمّل رسائلها
+  // عند تبديل المحادثة: حمّل رسائلها والتصق بالأسفل
   useEffect(() => {
     setMessages(
       initialMessages.map((m) => ({
@@ -46,6 +39,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         content: m.content,
       }))
     );
+    setStickToBottom(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
@@ -64,7 +58,6 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
       }));
     const firstUser = messages.find((m) => m.role === "user")?.content;
     if (firstUser && !firstUserTextRef.current) firstUserTextRef.current = firstUser;
-    // صفّر المرجع عند تغير المحادثة
     onMessagesChange(conversationId, mapped, firstUser);
   }, [messages, conversationId, onMessagesChange]);
 
@@ -73,14 +66,24 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     firstUserTextRef.current = undefined;
   }, [conversationId]);
 
-  // تمرير تلقائي للأسفل أثناء التوليد
+  // تمرير ذكي: لا تجبر المستخدم الناظر للأعلى على النزول
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setStickToBottom(distance < 120);
+  };
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: isLoading ? "auto" : "smooth" });
-  }, [messages, isLoading]);
+    if (stickToBottom) {
+      bottomRef.current?.scrollIntoView({ behavior: isLoading ? "auto" : "smooth" });
+    }
+  }, [messages, isLoading, stickToBottom]);
 
   const send = () => {
     if (!input.trim() || isLoading) return;
-    handleSubmit(new Event("submit") as unknown as React.FormEvent<HTMLFormElement>);
+    setStickToBottom(true);
+    handleSubmit();
   };
 
   if (!conversationId) {
@@ -94,9 +97,9 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
   return (
     <div className="flex-1 flex flex-col min-w-0 h-full">
       {/* الرسائل */}
-      <div className="flex-1 overflow-y-auto">
+      <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
-          {messages.length === 0 && (
+          {messages.length === 0 && !error && (
             <div className="text-center mt-16 space-y-4" dir="rtl">
               <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-600 flex items-center justify-center text-white">
                 <Sparkles size={26} />
@@ -132,6 +135,26 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
               isStreaming={isLoading && i === messages.length - 1 && m.role === "assistant"}
             />
           ))}
+
+          {error && (
+            <div
+              dir="rtl"
+              className="flex items-start gap-2.5 text-[13px] rounded-xl px-4 py-3 border bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300"
+            >
+              <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+              <div className="flex-1 leading-6">
+                <p className="font-semibold mb-0.5">تعذر إتمام الرد</p>
+                <p className="break-words">{error.message || "حدث خطأ من المزود."}</p>
+                <button
+                  onClick={() => reload()}
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white transition"
+                >
+                  <RotateCcw size={13} />
+                  إعادة المحاولة
+                </button>
+              </div>
+            </div>
+          )}
 
           {isLoading && (
             <button

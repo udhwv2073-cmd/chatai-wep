@@ -31,6 +31,6 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   // n8n / Flowise / LiteLLM → رابط الـ Chat Endpoint المتوافق مع /chat/completions
   baseURL: "https://api.openai.com/v1",
   apiKey: "",
-  model: "gpt-4o",
+  model: "gpt-4o-mini",
   systemPrompt: "You are a helpful AI assistant. Answer clearly and concisely.",
 };

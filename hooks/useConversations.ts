@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { chatRepository } from "@/lib/storage";
 import { Conversation, ChatMessage } from "@/lib/types";
 import { conversationTitleFromMessage, generateId } from "@/lib/utils";
@@ -9,14 +9,29 @@ export function useConversations(model: string) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // مرآة ref لتفادي stale closure في persistMessages
+  const conversationsRef = useRef<Conversation[]>([]);
+  conversationsRef.current = conversations;
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId;
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      const list = await chatRepository.list();
-      setConversations(list);
-      setActiveId(list[0]?.id ?? null);
-      setLoaded(true);
+      try {
+        const list = await chatRepository.list();
+        if (cancelled) return;
+        setConversations(list);
+        setActiveId(list[0]?.id ?? null);
+      } catch {
+        if (!cancelled) setConversations([]);
+      } finally {
+        if (!cancelled) setLoaded(true);
+      }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
@@ -33,7 +48,7 @@ export function useConversations(model: string) {
     };
     setConversations((prev) => [c, ...prev]);
     setActiveId(c.id);
-    chatRepository.save(c);
+    chatRepository.save(c).catch(() => {});
     return c.id;
   }, [model]);
 
@@ -41,47 +56,37 @@ export function useConversations(model: string) {
     setActiveId(id);
   }, []);
 
-  const deleteConversation = useCallback(
-    (id: string) => {
-      setConversations((prev) => {
-        const next = prev.filter((c) => c.id !== id);
-        if (activeId === id) setActiveId(next[0]?.id ?? null);
-        return next;
-      });
-      chatRepository.remove(id);
-    },
-    [activeId]
-  );
+  const deleteConversation = useCallback((id: string) => {
+    const current = conversationsRef.current;
+    const next = current.filter((c) => c.id !== id);
+    setConversations(next);
+    if (activeIdRef.current === id) {
+      setActiveId(next[0]?.id ?? null);
+    }
+    chatRepository.remove(id).catch(() => {});
+  }, []);
 
   const persistMessages = useCallback(
     async (conversationId: string, messages: ChatMessage[], firstUserText?: string) => {
-      setConversations((prev) =>
-        prev.map((c) => {
-          if (c.id !== conversationId) return c;
-          const needsTitle =
-            (c.title === "محادثة جديدة" || c.messages.length === 0) && firstUserText;
-          return {
-            ...c,
-            messages,
-            title: needsTitle ? conversationTitleFromMessage(firstUserText!) : c.title,
-            updatedAt: Date.now(),
-          };
-        })
-      );
-      // نحفظ نسخة محدثة في الـ storage
-      const current = conversations.find((c) => c.id === conversationId);
-      if (current) {
-        const needsTitle =
-          (current.title === "محادثة جديدة" || current.messages.length === 0) && firstUserText;
-        await chatRepository.save({
-          ...current,
-          messages,
-          title: needsTitle ? conversationTitleFromMessage(firstUserText!) : current.title,
-          updatedAt: Date.now(),
-        });
+      const current = conversationsRef.current.find((c) => c.id === conversationId);
+      if (!current) return;
+      const needsTitle =
+        (current.title === "محادثة جديدة" || current.messages.length === 0) && !!firstUserText;
+      const title = needsTitle ? conversationTitleFromMessage(firstUserText!) : current.title;
+      const updated: Conversation = {
+        ...current,
+        messages,
+        title,
+        updatedAt: Date.now(),
+      };
+      setConversations((prev) => prev.map((c) => (c.id === conversationId ? updated : c)));
+      try {
+        await chatRepository.save(updated);
+      } catch {
+        // تجاهل أخطاء التخزين (وضع التصفح الخاص / امتلاء الحصة)
       }
     },
-    [conversations]
+    []
   );
 
   return {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { X, KeyRound, Link2, Bot, SlidersHorizontal, PlugZap, CheckCircle2, XCircle, Loader2, Gift, Search, RefreshCw } from "lucide-react";
+import { X, KeyRound, Link2, Bot, SlidersHorizontal, PlugZap, CheckCircle2, XCircle, Loader2, Gift, Search, ListFilter } from "lucide-react";
 import { AgentSettings } from "@/lib/types";
 
 interface Props {
@@ -31,65 +31,23 @@ const PRESETS: { label: string; baseURL: string; model: string }[] = [
   { label: "n8n / Flowise", baseURL: "https://your-agent-url/api/v1", model: "agent" },
 ];
 
-// موديلات مشهورة كحل بديل إذا فشل الجلب (زر Free يعرض المجانية منها)
-const POPULAR_MODELS: string[] = [
-  "gpt-4o",
-  "gpt-4o-mini",
-  "gpt-4.1",
-  "gpt-4.1-mini",
-  "o1",
-  "o1-mini",
-  "openai/gpt-4o",
-  "openai/gpt-4o-mini",
-  "anthropic/claude-3.5-sonnet",
-  "google/gemini-flash-1.5",
-  "meta-llama/llama-3.1-8b-instruct",
-  "mistralai/mistral-7b-instruct",
-  "deepseek/deepseek-chat",
-  "glm-5.1",
-  "glm-5.2",
-  "kimi-k2.7-code",
-  "kimi-k2.6",
-  "deepseek-v4-pro",
-  "deepseek-v4-flash",
-  "mimo-v2.5-pro",
-];
-
-const KNOWN_FREE_MODELS: string[] = [
-  "openai/gpt-oss-20b:free",
-  "openai/gpt-oss-120b:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "meta-llama/llama-3.1-8b-instruct:free",
-  "google/gemma-3-27b-it:free",
-  "google/gemini-flash-1.5-8b",
-  "mistralai/mistral-small-24b-instruct-2501:free",
-  "mistralai/mistral-7b-instruct:free",
-  "deepseek/deepseek-r1:free",
-  "deepseek/deepseek-chat:free",
-  "qwen/qwen-2.5-72b-instruct:free",
-  "microsoft/phi-3-mini-128k-instruct:free",
-  "huggingfaceh4/zephyr-7b-beta:free",
-  "deepseek-v4-flash-free",
-  "mimo-v2.5-free",
-  "qwen3.6-plus-free",
-  "minimax-m3-free",
-  "nemotron-3-ultra-free",
-  "north-mini-code-free",
-  "big-pickle",
-  "beam-free",
-  "llama3.1",
-  "qwen2.5",
-  "mistral",
-  "phi3",
-];
-
 function isFreeModel(id: string): boolean {
   const s = id.toLowerCase();
-  return s.includes(":free") || s.includes("free") || s.includes("gemini-flash-1.5-8b");
+  return (
+    s.includes(":free") ||
+    s.endsWith("-free") ||
+    s.endsWith("/free") ||
+    s.endsWith(":free") ||
+    s.includes("free") ||
+    s.includes("gemini-flash-1.5-8b") ||
+    s === "big-pickle" ||
+    s === "beam-free"
+  );
 }
 
 export default function SettingsModal({ open, initial, onClose, onSave }: Props) {
   const [form, setForm] = useState<AgentSettings>(initial);
+  // القائمة الحقيقية القادمة من المزود المختار فقط — لا خلط مع مزودات أخرى
   const [models, setModels] = useState<string[]>([]);
   const [testing, setTesting] = useState(false);
   const [testOk, setTestOk] = useState<boolean | null>(null);
@@ -100,6 +58,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
   useEffect(() => {
     if (open) {
       setForm(initial);
+      setModels([]);
       setTestOk(null);
       setTestMsg("");
       setShowFreeOnly(false);
@@ -115,14 +74,31 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // لو غيّر المزود يدوياً، صفّر نتيجة الاختبار القديمة لأنها تخص مزوداً آخر
+  const handleBaseURLChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, baseURL: e.target.value }));
+    setModels([]);
+    setTestOk(null);
+    setTestMsg("");
+    setShowFreeOnly(false);
+  };
+
+  const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, apiKey: e.target.value }));
+    setTestOk(null);
+    setTestMsg("");
+  };
+
   const set =
     (k: keyof AgentSettings) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  // اختبار حقيقي: GET {baseURL}/models عبر /api/models — لا بيانات وهمية
   const testConnection = async () => {
     setTesting(true);
     setTestOk(null);
     setTestMsg("");
+    setShowFreeOnly(false);
     try {
       const res = await fetch("/api/models", {
         method: "POST",
@@ -134,11 +110,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
         const list: string[] = Array.isArray(data.models) ? data.models : [];
         setModels(list);
         setTestOk(true);
-        setTestMsg(`تم الربط بنجاح ✅ — وجدنا ${data.count ?? list.length} موديل`);
-        // لو الموديل الحالي غير موجود ضمن القائمة، اقترح الأول
-        if (list.length > 0 && !list.includes(form.model)) {
-          setForm((f) => ({ ...f, model: list.includes(f.model) ? f.model : list[0] }));
-        }
+        setTestMsg(`تم الربط بنجاح ✅ — هذا المزود يعرض ${data.count ?? list.length} موديل`);
       } else {
         setModels([]);
         setTestOk(false);
@@ -153,47 +125,35 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
     }
   };
 
-  const showFree = () => {
-    // زر Free: يعرض الموديلات المجانية فقط
-    setShowFreeOnly(true);
-    const pool = models.length > 0 ? models : POPULAR_MODELS.concat(KNOWN_FREE_MODELS);
-    const free = pool.filter(isFreeModel);
-    const finalList = free.length > 0 ? free : KNOWN_FREE_MODELS;
-    // لو لا يوجد جلب بعد، اعرض القائمة المجانية المعروفة فوراً
-    if (models.length === 0) setModels(Array.from(new Set(POPULAR_MODELS.concat(KNOWN_FREE_MODELS))));
-    setSearch("");
-    if (finalList.length > 0) {
-      setForm((f) => ({ ...f, model: finalList[0] }));
-    }
-  };
-
   const visibleModels = useMemo(() => {
-    let pool = models.length > 0 ? models : POPULAR_MODELS;
-    if (showFreeOnly) {
-      const free = pool.filter(isFreeModel);
-      pool = free.length > 0 ? free : KNOWN_FREE_MODELS;
-    }
+    let pool = models;
+    if (showFreeOnly) pool = pool.filter(isFreeModel);
     const q = search.trim().toLowerCase();
     if (q) pool = pool.filter((m) => m.toLowerCase().includes(q));
-    return pool.slice(0, 200);
+    return pool.slice(0, 300);
   }, [models, showFreeOnly, search]);
+
+  const freeCount = useMemo(() => models.filter(isFreeModel).length, [models]);
 
   if (!open) return null;
 
+  const activePreset = PRESETS.find((p) => p.baseURL === form.baseURL.trim())?.label;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4"
       onClick={onClose}
       dir="rtl"
     >
       <div
-        className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#2f2f2f] shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden"
+        className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#2f2f2f] shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-white/10">
-          <div className="flex items-center gap-2 font-semibold">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-white/10 shrink-0">
+          <div className="flex items-center gap-2 font-semibold text-[15px]">
             <SlidersHorizontal size={18} />
-            إعدادات الربط (API & Agents)
+            إعدادات الربط
           </div>
           <button
             onClick={onClose}
@@ -204,109 +164,113 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
-          <div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">إعدادات جاهزة:</p>
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  onClick={() => setForm((f) => ({ ...f, baseURL: p.baseURL, model: p.model }))}
-                  className="text-xs px-3 py-1.5 rounded-full border border-zinc-300 dark:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/10"
-                >
-                  {p.label}
-                </button>
-              ))}
+        {/* Body */}
+        <div className="px-5 py-4 space-y-5 overflow-y-auto">
+          {/* 1 — المزود */}
+          <section>
+            <p className="text-[13px] font-semibold mb-2">1️⃣ اختر المزود</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto p-0.5">
+              {PRESETS.map((p) => {
+                const active = activePreset === p.label;
+                return (
+                  <button
+                    key={p.label}
+                    onClick={() => {
+                      setForm((f) => ({ ...f, baseURL: p.baseURL }));
+                      setModels([]);
+                      setTestOk(null);
+                      setTestMsg("");
+                      setShowFreeOnly(false);
+                    }}
+                    className={`text-xs px-2.5 py-2 rounded-xl border transition truncate ${
+                      active
+                        ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
+                        : "border-zinc-300 dark:border-white/15 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400"
+                    }`}
+                    title={p.baseURL}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </section>
 
-          <label className="block">
-            <span className="flex items-center gap-1.5 text-sm font-medium mb-1.5">
-              <Link2 size={15} className="text-zinc-500" /> Base URL
-            </span>
-            <input
-              value={form.baseURL}
-              onChange={set("baseURL")}
-              placeholder="https://api.openai.com/v1"
-              dir="ltr"
-              className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <span className="text-[11px] text-zinc-500 mt-1 block">
-              ضع هنا رابط أي وكيل متوافق مع OpenAI: OpenRouter / Ollama / n8n / Flowise / LiteLLM
-            </span>
-          </label>
-
-          <label className="block">
-            <span className="flex items-center gap-1.5 text-sm font-medium mb-1.5">
-              <KeyRound size={15} className="text-zinc-500" /> API Key (التوكن)
-            </span>
-            <input
-              type="password"
-              value={form.apiKey}
-              onChange={set("apiKey")}
-              placeholder="sk-..."
-              dir="ltr"
-              className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <span className="text-[11px] text-zinc-500 mt-1 block">
-              يُحفظ في متصفحك فقط (LocalStorage) ويُرسل عبر الـ Backend إلى المزود.
-            </span>
-          </label>
-
-          {/* اختبار الربط + زر Free */}
-          <div className="flex flex-wrap gap-2">
+          {/* 2 — بيانات الربط */}
+          <section className="space-y-3">
+            <p className="text-[13px] font-semibold">2️⃣ بيانات الربط</p>
+            <label className="block">
+              <span className="flex items-center gap-1.5 text-[13px] font-medium mb-1.5">
+                <Link2 size={14} className="text-zinc-500" /> Base URL
+              </span>
+              <input
+                value={form.baseURL}
+                onChange={handleBaseURLChange}
+                placeholder="https://api.openai.com/v1"
+                dir="ltr"
+                className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </label>
+            <label className="block">
+              <span className="flex items-center gap-1.5 text-[13px] font-medium mb-1.5">
+                <KeyRound size={14} className="text-zinc-500" /> API Key
+              </span>
+              <input
+                type="password"
+                value={form.apiKey}
+                onChange={handleApiKeyChange}
+                placeholder="sk-..."
+                dir="ltr"
+                autoComplete="off"
+                className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <span className="text-[11px] text-zinc-500 mt-1 block">
+                يُحفظ في متصفحك فقط ويُرسل عبر الـ Backend إلى المزود.
+              </span>
+            </label>
             <button
               onClick={testConnection}
               disabled={testing || !form.baseURL.trim()}
-              className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-1.5 text-sm font-semibold px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50"
             >
               {testing ? <Loader2 size={15} className="animate-spin" /> : <PlugZap size={15} />}
-              {testing ? "جاري الاختبار..." : "اختبار الربط وجلب الموديلات"}
+              {testing ? "جاري اختبار الربط الحقيقي..." : "اختبار الربط وجلب موديلات هذا المزود"}
             </button>
-            <button
-              onClick={showFree}
-              title="عرض الموديلات المجانية فقط"
-              className={`flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl border transition ${
-                showFreeOnly
-                  ? "bg-emerald-600 text-white border-emerald-600"
-                  : "border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
-              }`}
-            >
-              <Gift size={15} />
-              Free — الموديلات المجانية
-            </button>
-            {showFreeOnly && (
-              <button
-                onClick={() => setShowFreeOnly(false)}
-                className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border border-zinc-300 dark:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/10"
+            {testOk !== null && (
+              <div
+                className={`flex items-start gap-2 text-[13px] rounded-xl px-3 py-2.5 border ${
+                  testOk
+                    ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                    : "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300"
+                }`}
               >
-                <RefreshCw size={13} />
-                عرض الكل
-              </button>
+                {testOk ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <XCircle size={16} className="mt-0.5 shrink-0" />}
+                <span className="leading-5 break-words">{testMsg}</span>
+              </div>
             )}
-          </div>
+          </section>
 
-          {testOk !== null && (
-            <div
-              className={`flex items-start gap-2 text-[13px] rounded-xl px-3 py-2.5 border ${
-                testOk
-                  ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
-                  : "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300"
-              }`}
-            >
-              {testOk ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <XCircle size={16} className="mt-0.5 shrink-0" />}
-              <span className="leading-5">{testMsg}</span>
-            </div>
-          )}
-
-          {/* قائمة الموديلات */}
-          <div className="rounded-xl border border-zinc-200 dark:border-white/10 overflow-hidden">
-            <div className="flex items-center gap-2 px-3 py-2.5 bg-zinc-50 dark:bg-white/5 border-b border-zinc-200 dark:border-white/10">
-              <Bot size={15} className="text-zinc-500 shrink-0" />
-              <span className="text-sm font-medium">
-                {showFreeOnly ? "الموديلات المجانية" : "كل الموديلات المتاحة"}
-                <span className="text-zinc-500 font-normal"> ({visibleModels.length})</span>
+          {/* 3 — الموديلات */}
+          <section className="rounded-xl border border-zinc-200 dark:border-white/10 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-zinc-50 dark:bg-white/5 border-b border-zinc-200 dark:border-white/10">
+              <span className="flex items-center gap-1.5 text-[13px] font-semibold">
+                <Bot size={15} className="text-zinc-500" />
+                موديلات هذا المزود
+                {models.length > 0 && <span className="text-zinc-500 font-normal">({visibleModels.length} / {models.length})</span>}
               </span>
+              {models.length > 0 && (
+                <button
+                  onClick={() => setShowFreeOnly((v) => !v)}
+                  className={`flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full border transition shrink-0 ${
+                    showFreeOnly
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+                  }`}
+                >
+                  <Gift size={13} />
+                  Free{freeCount > 0 ? ` (${freeCount})` : ""}
+                </button>
+              )}
             </div>
             <div className="p-3 space-y-2" dir="ltr">
               <div className="relative">
@@ -314,71 +278,77 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="ابحث عن موديل..."
+                  placeholder={showFreeOnly ? "ابحث في المجانية..." : "ابحث في موديلات هذا المزود..."}
                   className="w-full rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent pl-9 pr-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
-              <div className="max-h-44 overflow-y-auto space-y-1" dir="ltr">
-                {visibleModels.length === 0 ? (
-                  <p className="text-xs text-zinc-500 text-center py-4" dir="rtl">
-                    لا توجد موديلات مطابقة — اضغط &quot;اختبار الربط&quot; لجلب القائمة من المزود.
+              <div className="max-h-52 overflow-y-auto space-y-1">
+                {models.length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-6 leading-5" dir="rtl">
+                    {testing ? "جاري الجلب من المزود..." : "لا توجد قائمة بعد — اضغط «اختبار الربط» لجلب موديلات هذا المزود فقط."}
+                  </p>
+                ) : visibleModels.length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-6 leading-5 flex flex-col items-center gap-2" dir="rtl">
+                    <ListFilter size={18} className="text-zinc-400" />
+                    {showFreeOnly
+                      ? "هذا المزود لا يعرض موديلات مجانية — أطفئ فلتر Free لعرض الكل."
+                      : "لا توجد موديلات مطابقة لبحثك."}
                   </p>
                 ) : (
                   visibleModels.map((m) => (
                     <button
                       key={m}
                       onClick={() => setForm((f) => ({ ...f, model: m }))}
-                      className={`w-full text-left text-[13px] font-mono px-3 py-1.5 rounded-lg truncate transition ${
+                      className={`w-full text-left text-[13px] font-mono px-3 py-2 rounded-lg truncate transition flex items-center gap-2 ${
                         form.model === m
                           ? "bg-emerald-600 text-white"
                           : "hover:bg-zinc-100 dark:hover:bg-white/10"
                       }`}
                       title={m}
                     >
-                      {isFreeModel(m) ? "🎁 " : ""}
-                      {m}
+                      {isFreeModel(m) && <span className="shrink-0">🎁</span>}
+                      <span className="truncate">{m}</span>
                     </button>
                   ))
                 )}
               </div>
             </div>
-          </div>
+          </section>
 
-          <label className="block">
-            <span className="flex items-center gap-1.5 text-sm font-medium mb-1.5">
-              <Bot size={15} className="text-zinc-500" /> Model Name (الموديل المختار)
-            </span>
-            <input
-              value={form.model}
-              onChange={set("model")}
-              placeholder="gpt-4o-mini"
-              dir="ltr"
-              className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <span className="text-[11px] text-zinc-500 mt-1 block">
-              اختر من القائمة أعلاه أو اكتبه يدوياً.
-            </span>
-          </label>
-
-          <label className="block">
-            <span className="text-sm font-medium mb-1.5 block">System Prompt (شخصية الوكيل)</span>
-            <textarea
-              value={form.systemPrompt}
-              onChange={set("systemPrompt")}
-              rows={3}
-              placeholder="You are a helpful AI assistant..."
-              className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-y"
-            />
-          </label>
+          {/* 4 — الموديل المختار */}
+          <section className="space-y-3">
+            <p className="text-[13px] font-semibold">3️⃣ الموديل المختار</p>
+            <label className="block">
+              <input
+                value={form.model}
+                onChange={set("model")}
+                placeholder="اختر من القائمة أعلاه"
+                dir="ltr"
+                className="w-full rounded-xl border border-emerald-500/50 dark:border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-500/5 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[13px] font-medium mb-1.5 block">System Prompt</span>
+              <textarea
+                value={form.systemPrompt}
+                onChange={set("systemPrompt")}
+                rows={2}
+                placeholder="You are a helpful AI assistant..."
+                className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-y"
+              />
+            </label>
+          </section>
         </div>
 
-        <div className="flex gap-2 px-5 py-4 border-t border-zinc-200 dark:border-white/10">
+        {/* Footer */}
+        <div className="flex gap-2 px-5 py-3.5 border-t border-zinc-200 dark:border-white/10 shrink-0 bg-white dark:bg-[#2f2f2f]">
           <button
             onClick={() => {
               onSave(form);
               onClose();
             }}
-            className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-2.5 transition"
+            disabled={!form.model.trim()}
+            className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-2.5 transition disabled:opacity-40"
           >
             حفظ الإعدادات
           </button>

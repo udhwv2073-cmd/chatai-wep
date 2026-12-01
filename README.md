@@ -1,82 +1,148 @@
-# AI Chat — تطبيق دردشة مع الذكاء الاصطناعي (ChatGPT Clone + SaaS Ready)
+<div align="center">
 
-تطبيق ويب متكامل للدردشة مع الذكاء الاصطناعي بواجهة احترافية مطابقة لتجربة ChatGPT،
-مبني بـ **Next.js 14 (App Router) + TypeScript + Tailwind + Vercel AI SDK**.
-الكود مهيكل ليكون قابلاً للتوسع إلى مشروع تجاري كامل (SaaS).
+# 🤖 AI Chat — مساعدك الذكي
 
-## 1) أوامر التيرمينال — إنشاء المشروع وتثبيت المكتبات
+**تجربة ChatGPT كاملة، بأي مزود تريده — مع اختبار ربط حقيقي وفلتر للموديلات المجانية**
+
+![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)
+![AI SDK](https://img.shields.io/badge/Vercel_AI_SDK-v4-000?logo=vercel)
+![Tailwind](https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss)
+![License](https://img.shields.io/badge/License-Private-red)
+
+[🚀 التشغيل السريع](#-التشغيل-السريع) •
+[⚙️ الربط](#️-الربط-بالخطوات) •
+[🤖 المزودون](#-المزودون-المدعومون) •
+[🏗️ الهيكل](#️-هيكل-المشروع) •
+[☁️ التوسع SaaS](#️-التوسع-إلى-saas)
+
+</div>
+
+---
+
+## ✨ المزايا
+
+| الميزة | الوصف |
+|---|---|
+| 💬 **دردشة ببث حي** | Streaming كلمة-كلمة عبر Vercel AI SDK + زر إيقاف |
+| 🔌 **اختبار ربط حقيقي** | زر واحد يجلب `GET {baseURL}/models` الفعلية من مزودك — لا بيانات وهمية |
+| 🎁 **زر Free** | يعرض الموديلات المجانية **لنفس المزود فقط** مع عدّاد |
+| 🤖 **17 مزوداً جاهزاً** | OpenAI، OpenRouter، DeepSeek، Groq، Gemini، Mistral، Together، Grok، Perplexity، Fireworks، Cohere، **OpenCode Zen / Go**، Ollama، LM Studio، LiteLLM، n8n/Flowise |
+| 🔄 **وكلاء + Webhooks** | الـ Backend يبث للمزودات القياسية، ويتحول تلقائياً لرد نصي مع n8n/Flowise |
+| 🛡️ **أخطاء واضحة** | 401/404/429 تُترجم لرسالة عربية + زر إعادة المحاولة بدل تعليق التطبيق |
+| 📜 **تمرير ذكي** | يلتصق بالأسفل أثناء التوليد، ولا يجبرك على النزول إذا صعدت لتقرأ |
+| 🌙 **ليلي افتراضي** | `next-themes` بدون وميض Hydration |
+| ↔️ **RTL تلقائي** | كل رسالة تُكشف لغتها ويُضبط اتجاهها |
+| 💾 **خصوصية** | المفتاح والمحادثات في متصفحك فقط (LocalStorage) |
+
+---
+
+## 🚀 التشغيل السريع
 
 ```bash
-# إنشاء المشروع (إذا بدأت من الصفر)
-npx create-next-app@14 ai-chat-saas --typescript --tailwind --app --no-src-dir --import-alias "@/*"
-cd ai-chat-saas
-
-# تثبيت المكتبات المطلوبة
-npm install ai @ai-sdk/openai react-markdown remark-gfm lucide-react next-themes
-npm install -D autoprefixer postcss tailwindcss
-
-# التشغيل
-cp .env.example .env   # ثم ضع مفتاحك (اختياري — يمكن إدخاله من الواجهة)
-npm run dev             # افتح http://localhost:3000
+npm install
+npm run dev      # افتح http://localhost:3000
 ```
 
-> هذا المستودع جاهز مسبقاً — يكفي تنفيذ: `npm install` ثم `npm run dev`.
+> المفتاح اختياري في `.env` — يمكنك إدخاله من زر ⚙️ الإعدادات في الشريط الجانبي.
 
-## 2) هيكلة الملفات (Folder Structure)
+```bash
+npm run build    # فحص الإنتاج ✅
+npm start        # تشغيل الإنتاج
+```
+
+---
+
+## ⚙️ الربط بالخطوات
+
+1. افتح ⚙️ **الإعدادات** من الشريط الجانبي
+2. اختر المزود من **1️⃣ اختر المزود** (يعبّئ `Base URL` تلقائياً)
+3. الصق **API Key** الخاص بك
+4. اضغط **🔌 اختبار الربط** — ستظهر `تم الربط بنجاح ✅ — هذا المزود يعرض N موديل`
+5. اختر موديلاً من القائمة (أو فعّل 🎁 **Free** للمجانية فقط، وابحث بالاسم)
+6. **حفظ الإعدادات** وابدأ الدردشة 💬
+
+### مثال: OpenCode Zen / Go
+
+| الحقل | Zen | Go |
+|---|---|---|
+| Base URL | `https://opencode.ai/zen/v1` | `https://opencode.ai/zen/go/v1` |
+| API Key | من `opencode.ai/auth` | مفتاح اشتراك Go |
+| موديل مقترح | `glm-5.1` أو `deepseek-v4-pro` | `glm-5.1` |
+
+> موديلات `gpt-5/6` و `claude-fable` في Zen تعمل عبر `/responses` — يختارها الـ Backend تلقائياً.
+
+---
+
+## 🤖 المزودون المدعومون
+
+| المزود | Base URL | موديل مثال |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-2.0-flash` |
+| Mistral | `https://api.mistral.ai/v1` | `mistral-small-latest` |
+| Together AI | `https://api.together.xyz/v1` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` |
+| xAI Grok | `https://api.x.ai/v1` | `grok-beta` |
+| Perplexity | `https://api.perplexity.ai` | `llama-3.1-sonar-small-128k-online` |
+| Fireworks | `https://api.fireworks.ai/inference/v1` | `accounts/fireworks/models/llama-v3p1-70b-instruct` |
+| Cohere | `https://api.cohere.ai/compatibility/v1` | `command-r-plus` |
+| **OpenCode Zen** | `https://opencode.ai/zen/v1` | `glm-5.1` |
+| **OpenCode Go** | `https://opencode.ai/zen/go/v1` | `glm-5.1` |
+| Ollama (محلي) | `http://localhost:11434/v1` | `llama3.1` |
+| LM Studio (محلي) | `http://localhost:1234/v1` | `local-model` |
+| LiteLLM | `http://localhost:4000/v1` | `gpt-4o-mini` |
+| n8n / Flowise | رابط الـ Endpoint الخاص بك | `agent` |
+
+---
+
+## 🏗️ هيكل المشروع
 
 ```
 ai-chat-saas/
 ├── app/
-│   ├── layout.tsx            # الجذر + ThemeProvider (ليلي افتراضي)
-│   ├── globals.css           # Tailwind + تنسيقات Markdown + RTL
-│   ├── page.tsx              # الصفحة الرئيسية (تجمع Sidebar + Chat)
-│   └── api/chat/route.ts     # Backend: يستقبل الإعدادات ويبث الرد (Streaming)
+│   ├── layout.tsx              # الجذر + ThemeProvider (ليلي افتراضي، بلا Hydration)
+│   ├── page.tsx                # تجمع Sidebar + Chat + Settings
+│   └── api/
+│       ├── chat/route.ts       # 🧠 backend ذكي: streaming + fallback للوكلاء + أخطاء عربية
+│       └── models/route.ts     # 🔌 بروكسي GET {baseURL}/models (يتجاوز CORS)
 ├── components/
-│   ├── Sidebar.tsx           # الشريط الجانبي + المحادثات + الثيم + زر الإعدادات
-│   ├── ChatWindow.tsx        # منطق useChat + عرض الرسائل + حفظ تلقائي
-│   ├── ChatInput.tsx         # صندوق الإدخال الذكي (Enter/Shift+Enter + إيقاف)
-│   ├── MessageBubble.tsx     # فقاعة الرسالة + كشف RTL تلقائي
-│   ├── Markdown.tsx          # عرض Markdown + جداول + زر نسخ الكود
-│   └── SettingsModal.tsx     # نافذة BaseURL / API Key / Model / System Prompt
-├── hooks/
-│   └── useConversations.ts   # إدارة المحادثات (إنشاء/حذف/اختيار/حفظ)
-├── lib/
-│   ├── types.ts              # الأنواع + DEFAULT_SETTINGS (مرجع للتوسعة)
-│   ├── settings.ts           # حفظ/تحميل إعدادات الوكيل من LocalStorage
-│   ├── storage.ts            # طبقة Repository — بدّلها بـ API/DB مستقبلاً دون تغيير الكود
-│   └── utils.ts              # cn + كشف العربية + توليد العناوين
-├── .env.example
-├── tailwind.config.ts        # darkMode: "class"
-└── package.json
+│   ├── Sidebar.tsx             # المحادثات + الثيم + الإعدادات
+│   ├── ChatWindow.tsx          # useChat + تمرير ذكي + بطاقة خطأ + إعادة المحاولة
+│   ├── ChatInput.tsx           # إدخال (Enter/Shift+Enter + إيقاف)
+│   ├── MessageBubble.tsx       # فقاعة + كشف RTL
+│   ├── Markdown.tsx            # جداول + نسخ كود (يعمل على الجوال)
+│   └── SettingsModal.tsx      # مزود → ربط حقيقي → موديلات المزود → Free → حفظ
+├── hooks/useConversations.ts   # إدارة المحادثات بلا stale-closure
+└── lib/
+    ├── types.ts                # الأنواع + DEFAULT_SETTINGS
+    ├── settings.ts             # حفظ الإعدادات (LocalStorage)
+    ├── storage.ts              # طبقة Repository — استبدلها بـ DB دون تغيير الكود
+    └── utils.ts                # cn + كشف العربية + العناوين
 ```
 
-### كيف تتوسع إلى SaaS لاحقاً؟
-1. **قاعدة البيانات:** نفّذ `ApiChatRepository` في `lib/storage.ts` ليستدعي
-   `/api/conversations` بدل LocalStorage (نفس الواجهة — صفر تغيير في المكونات).
-2. **المصادقة:** أضف NextAuth/Auth.js واحمِ `/api/chat` بالجلسة.
-3. **الفوترة:** أضف Stripe + جدول `subscriptions` وحدّد الكوتا حسب الخطة.
-4. **وكلاء متعددون:** خزّن عدة `AgentSettings` لكل مستخدم بدل إعداد واحد.
+---
 
-## 3) شرح التشغيل والإعدادات
+## 🧪 الجاهزية للإنتاج
 
-| الحقل | الوصف | مثال |
-|---|---|---|
-| **Base URL** | رابط أي مزود متوافق مع OpenAI | OpenAI: `https://api.openai.com/v1` — OpenRouter: `https://openrouter.ai/api/v1` — Ollama: `http://localhost:11434/v1` — n8n/Flowise: رابط الـ Endpoint |
-| **API Key** | يُحفظ في متصفحك فقط ويُرسل عبر الـ Backend | `sk-...` |
-| **Model Name** | اسم الموديل/الوكيل | `gpt-4o` / `openai/gpt-4o` / `llama3.1` |
-| **System Prompt** | شخصية الوكيل | `You are a helpful assistant...` |
+- ✅ `npx tsc --noEmit` — بدون أخطاء
+- ✅ `npm run build` — ينجح (Next.js 14 + AI SDK v4 + `@ai-sdk/openai` v1 متوافقة)
+- ✅ لا متغيرات غير مستخدمة تمنع البناء
+- ✅ معالجة `try/catch` في كل مسار شبكة + مهلة 45 ثانية للوكلاء
 
-- **Streaming:** الرد يُبث كلمة كلمة عبر `streamText().toDataStreamResponse()` في `app/api/chat/route.ts`
-  ويُعرض عبر `useChat` من `ai/react`، مع زر **إيقاف التوليد** (`stop()`).
-- **الوضع الليلي:** افتراضي عبر `next-themes` (`defaultTheme="dark"`) مع زر تبديل في الشريط الجانبي.
-- **RTL تلقائي:** كل رسالة تُفحص (`isArabic`) ويُضبط `dir="rtl/ltr"` حسب محتواها.
-- **ملاحظة:** إن أدخلت `https://openai.com` (بدون `/v1`) يحوّلها الـ Backend تلقائياً
-  إلى `https://api.openai.com/v1` حتى لا يفشل الاتصال.
+## ☁️ التوسع إلى SaaS
 
-## 4) سكربتات
+1. **قاعدة البيانات:** نفّذ `ApiChatRepository` في `lib/storage.ts` ليستدعي `/api/conversations` — نفس الواجهة، صفر تغيير في المكونات.
+2. **المصادقة:** أضف Auth.js واحمِ `/api/chat` بالجلسة.
+3. **الفوترة:** Stripe + جدول `subscriptions` وحدّد الكوتا حسب الخطة.
+4. **وكلاء متعددون:** خزّن عدة `AgentSettings` لكل مستخدم.
 
-```bash
-npm run dev    # تطوير
-npm run build  # بناء الإنتاج
-npm start      # تشغيل الإنتاج
-```
+---
+
+<div align="center">
+
+**صُنع بـ ❤️ بـ Next.js + Vercel AI SDK**
+
+</div>
