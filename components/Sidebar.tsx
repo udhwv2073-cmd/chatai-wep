@@ -96,7 +96,7 @@ export default function Sidebar({
                         e.stopPropagation();
                         onDelete(c.id);
                       }}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-500/20 text-zinc-500 hover:text-red-500"
+                      className="opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 p-1 rounded hover:bg-red-500/20 text-zinc-500 hover:text-red-500"
                       title="حذف"
                     >
                       <Trash2 size={14} />

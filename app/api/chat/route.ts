@@ -16,12 +16,44 @@ const FALLBACK_BASE_URL = "https://api.openai.com/v1";
 
 function normalizeBaseURL(raw?: string): string {
   if (!raw || !raw.trim()) return FALLBACK_BASE_URL;
-  let url = raw.trim().replace(/\/+$/, "");
+  let url = raw.trim().slice(0, 500).replace(/\/+$/, "");
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
   if (url === "https://openai.com" || url === "https://www.openai.com") {
     return FALLBACK_BASE_URL;
   }
   return url.replace(/\/+$/, "");
+}
+
+/** حارس SSRF: يمنع البروتوكولات الخطيرة وعناوين الميتاداتا السحابية وuserinfo */
+function baseURLBlockedReason(baseURL: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(baseURL);
+  } catch {
+    return "رابط غير صالح.";
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    return "البروتوكول غير مسموح — استخدم http(s) فقط.";
+  }
+  if (u.username || u.password) {
+    return "الرابط يحتوي بيانات اعتماد — غير مسموح.";
+  }
+  const host = u.hostname.toLowerCase();
+  const blockedHosts = new Set([
+    "169.254.169.254",
+    "metadata.google.internal",
+    "metadata.google.com",
+    "instance-data",
+    "instance-data-compute",
+  ]);
+  if (blockedHosts.has(host)) {
+    return "هذا العنوان محجوب (ميتاداتا سحابية).";
+  }
+  // منع الترميز الخادع لـ 169.254.169.254 (عشري/ثماني/hex)
+  if (/^(2130706433|0x7f000001|017700000001)$/.test(host.replace(/\./g, ""))) {
+    return "هذا العنوان محجوب.";
+  }
+  return null;
 }
 
 /** هل الرابط وكيل/ويبهوك مخصص (n8n / Flowise) وليس مزود OpenAI قياسي؟ */
@@ -125,7 +157,14 @@ export async function POST(req: Request) {
   }
 
   const baseURL = normalizeBaseURL(parsed.baseURL);
-  const rawKey = parsed.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || "";
+  const blocked = baseURLBlockedReason(baseURL);
+  if (blocked) {
+    return new Response(blocked, { status: 400 });
+  }
+  // مفتاح البيئة يخص OpenAI فقط — لا ترسله لمزود آخر فيسبب 401 مضللاً
+  const isOpenAI = baseURL.includes("api.openai.com");
+  const rawKey =
+    parsed.apiKey?.trim() || (isOpenAI ? process.env.OPENAI_API_KEY?.trim() || "" : "");
   const modelName = parsed.model?.trim().slice(0, 200) || "gpt-4o-mini";
   const systemPrompt = parsed.systemPrompt?.trim().slice(0, 4000);
 
@@ -140,48 +179,65 @@ export async function POST(req: Request) {
     ? provider.responses(modelName)
     : provider.chat(modelName);
 
-  // 1) المسار الأساسي: Streaming عبر مزود OpenAI-compatible
+  // الوكلاء المخصصون (n8n/Flowise/Webhook) يردون JSON/Text بدون Streaming —
+  // نجرّبهم أولاً لأن streamText لا يرمي لحظياً (الخطأ يحدث أثناء الستريم).
+  if (isCustomAgentURL(baseURL)) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 45000);
+      const res = await fetch(baseURL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(rawKey ? { Authorization: `Bearer ${rawKey}` } : {}),
+        },
+        body: JSON.stringify({ messages, model: modelName, systemPrompt }),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (res.ok) {
+        const ct = res.headers.get("content-type") ?? "";
+        const text = ct.includes("application/json")
+          ? extractAgentText(await res.json().catch(() => null)) ?? ""
+          : (await res.text().catch(() => "")).trim();
+        if (text) return textToDataStream(text);
+        // رد فارغ من الوكيل — لا نكمل لـ streamText حتى لا نضلل المستخدم
+        return new Response("الوكيل رد بنجاح لكن بدون نص — تحقق من مخرجات الـ workflow.", { status: 502 });
+      }
+      const errText = await res.text().catch(() => "");
+      return new Response(friendlyError(res.status, errText), { status: res.status });
+    } catch (fallbackErr) {
+      console.error("[/api/chat] agent fetch error:", fallbackErr);
+      return new Response("تعذر الوصول للوكيل — تحقق من الرابط وأن الـ workflow نشط.", { status: 502 });
+    }
+  }
+
+  // المسار الأساسي: Streaming عبر مزود OpenAI-compatible
   try {
     const result = streamText({
       model: languageModel,
       system: systemPrompt || undefined,
       messages,
+      // أخطاء الستريم تحدث أثناء القراءة لا لحظة الإنشاء — نحوّلها لرسالة عربية
+      onError({ error }) {
+        console.error("[/api/chat] stream error:", error);
+      },
     });
-    return result.toDataStreamResponse();
+    return result.toDataStreamResponse({
+      getErrorMessage: (error) => {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        const m = /status\s*(\d{3})/i.exec(message);
+        const status = m ? parseInt(m[1], 10) : 500;
+        return friendlyError(status, message);
+      },
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     console.error("[/api/chat] stream setup error:", message);
-
-    // 2) Fallback: وكيل مخصص (n8n/Flowise/Webhook) يرد JSON/Text بدون Streaming
-    if (isCustomAgentURL(baseURL)) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 45000);
-        const res = await fetch(baseURL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(rawKey ? { Authorization: `Bearer ${rawKey}` } : {}),
-          },
-          body: JSON.stringify({ messages, model: modelName, systemPrompt }),
-          signal: controller.signal,
-        }).finally(() => clearTimeout(timer));
-
-        if (res.ok) {
-          const ct = res.headers.get("content-type") ?? "";
-          const text = ct.includes("application/json")
-            ? extractAgentText(await res.json().catch(() => null)) ?? ""
-            : (await res.text().catch(() => "")).trim();
-          if (text) return textToDataStream(text);
-        }
-      } catch (fallbackErr) {
-        console.error("[/api/chat] agent fallback error:", fallbackErr);
-      }
-    }
-
-    // 3) خطأ واضح للواجهة بدل التعليق — نص عادي ليظهر في بطاقة الخطأ كما هو
+    // خطأ واضح للواجهة بدل التعليق — نص عادي ليظهر في بطاقة الخطأ كما هو
     const statusMatch = /status\s*(\d{3})/i.exec(message);
-    const status = statusMatch ? parseInt(statusMatch[1], 10) : 500;
-    return new Response(friendlyError(status, message), { status: 500 });
+    const parsedStatus = statusMatch ? parseInt(statusMatch[1], 10) : 500;
+    const status = parsedStatus >= 400 && parsedStatus <= 599 ? parsedStatus : 500;
+    return new Response(friendlyError(status, message), { status });
   }
 }

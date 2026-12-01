@@ -53,13 +53,15 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
   useEffect(() => {
     if (!conversationId) return;
     if (messages.length === 0) return;
+    const prevById = new Map(initialMessages.map((m) => [m.id, m.createdAt]));
     const mapped: ChatMessage[] = messages
       .filter((m) => m.role === "user" || m.role === "assistant")
       .map((m) => ({
         id: m.id,
         role: m.role as "user" | "assistant",
         content: m.content,
-        createdAt: Date.now(),
+        // حافظ على createdAt الأصلي حتى لا تُكسر الاستعادة/الترتيب الزمني
+        createdAt: prevById.get(m.id) ?? Date.now(),
       }));
     const firstUser = messages.find((m) => m.role === "user")?.content;
     if (firstUser && !firstUserTextRef.current) firstUserTextRef.current = firstUser;

@@ -8,7 +8,7 @@ interface ModelsRequestBody {
 function normalizeBaseURL(raw?: string): string {
   const fallback = "https://api.openai.com/v1";
   if (!raw || !raw.trim()) return fallback;
-  let url = raw.trim().replace(/\/+$/, "");
+  let url = raw.trim().slice(0, 500).replace(/\/+$/, "");
   // لو المستخدم لصق بدون https:// (مثل opencode.ai/zen/v1) نضيفها
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
   if (url === "https://openai.com" || url === "https://www.openai.com") {
@@ -17,11 +17,43 @@ function normalizeBaseURL(raw?: string): string {
   return url.replace(/\/+$/, "");
 }
 
+function baseURLBlockedReason(baseURL: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(baseURL);
+  } catch {
+    return "رابط غير صالح.";
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    return "البروتوكول غير مسموح — استخدم http(s) فقط.";
+  }
+  if (u.username || u.password) {
+    return "الرابط يحتوي بيانات اعتماد — غير مسموح.";
+  }
+  const host = u.hostname.toLowerCase();
+  if (
+    host === "169.254.169.254" ||
+    host === "metadata.google.internal" ||
+    host === "metadata.google.com"
+  ) {
+    return "هذا العنوان محجوب (ميتاداتا سحابية).";
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
+  let rawBaseURL = "";
   try {
     const body = (await req.json()) as ModelsRequestBody;
+    rawBaseURL = body.baseURL || "";
     const baseURL = normalizeBaseURL(body.baseURL);
-    const apiKey = body.apiKey?.trim() || process.env.OPENAI_API_KEY || "";
+    const blocked = baseURLBlockedReason(baseURL);
+    if (blocked) {
+      return Response.json({ ok: false, error: blocked }, { status: 200 });
+    }
+    // مفتاح البيئة يخص OpenAI فقط — لا ترسله لمزود آخر فيسبب 401 مضللاً
+    const isOpenAI = baseURL.includes("api.openai.com");
+    const apiKey = body.apiKey?.trim() || (isOpenAI ? process.env.OPENAI_API_KEY || "" : "");
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -84,6 +116,15 @@ export async function POST(req: Request) {
     return Response.json({ ok: true, baseURL, count: ids.length, models: ids });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unknown error";
-    return Response.json({ ok: false, error: `تعذر الوصول للرابط: ${message}` }, { status: 200 });
+    const isLocal = /localhost|127\.0\.0\.1|192\.168\.|\.local/i.test(rawBaseURL);
+    return Response.json(
+      {
+        ok: false,
+        error: isLocal
+          ? `تعذر الوصول للخادم المحلي (${message}). تأكد أن Ollama/LM Studio يعمل، وأن التطبيق يعمل محلياً — النسخ المنشورة على الإنترنت لا تصل إلى localhost على جهازك.`
+          : `تعذر الوصول للرابط: ${message}`,
+      },
+      { status: 200 }
+    );
   }
 }

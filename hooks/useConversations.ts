@@ -79,7 +79,10 @@ export function useConversations(model: string) {
         title,
         updatedAt: Date.now(),
       };
-      setConversations((prev) => prev.map((c) => (c.id === conversationId ? updated : c)));
+      // أعد الترتيب حسب الأحدث حتى تصعد المحادثة النشطة للأعلى فوراً
+      setConversations((prev) =>
+        [updated, ...prev.filter((c) => c.id !== conversationId)].sort((a, b) => b.updatedAt - a.updatedAt)
+      );
       try {
         await chatRepository.save(updated);
       } catch {

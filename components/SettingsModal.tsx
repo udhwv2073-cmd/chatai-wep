@@ -40,8 +40,7 @@ function isFreeModel(id: string): boolean {
     s.endsWith(" free") ||
     s.startsWith("free-") ||
     s.includes(":free:") ||
-    s.includes("gemini-flash-1.5-8b") ||
-    s === "big-pickle"
+    s.includes("gemini-flash-1.5-8b")
   );
 }
 
@@ -137,7 +136,9 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
 
   if (!open) return null;
 
-  const activePreset = PRESETS.find((p) => p.baseURL === form.baseURL.trim())?.label;
+  // مقارنة متسامحة مع الشرطة المائلة الأخيرة حتى يُضاء المزود المختار دائماً
+  const norm = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
+  const activePreset = PRESETS.find((p) => norm(p.baseURL) === norm(form.baseURL))?.label;
 
   return (
     <div
