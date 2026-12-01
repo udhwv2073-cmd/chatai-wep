@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { MessageSquare, PanelRightClose, PanelRightOpen, Plus, Settings, Sun, Moon, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Pin, PinOff, Plus, Search, Settings, Sun, Moon, Trash2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Conversation } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,8 @@ interface Props {
   onNew: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  onTogglePin: (id: string) => void;
   onOpenSettings: () => void;
 }
 
@@ -25,16 +27,38 @@ export default function Sidebar({
   onNew,
   onSelect,
   onDelete,
+  onRename,
+  onTogglePin,
   onOpenSettings,
 }: Props) {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const [query, setQuery] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   const isDark = mounted ? theme === "dark" : true;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const sorted = [...conversations].sort(
+      (a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.updatedAt - a.updatedAt
+    );
+    if (!q) return sorted;
+    return sorted.filter(
+      (c) =>
+        c.title.toLowerCase().includes(q) ||
+        c.messages.some((m) => m.content.toLowerCase().includes(q))
+    );
+  }, [conversations, query]);
+
+  const confirmDelete = (id: string, title: string) => {
+    if (window.confirm(`حذف المحادثة «${title}» نهائياً؟`)) onDelete(id);
+  };
 
   return (
     <>
@@ -70,6 +94,20 @@ export default function Sidebar({
 
           {open ? (
             <>
+              {/* بحث */}
+              <div className="px-2 pb-1">
+                <div className="relative">
+                  <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    data-conv-search
+                    placeholder="بحث في المحادثات… (Ctrl+K)"
+                    aria-label="بحث في المحادثات"
+                    className="w-full rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent py-2 pe-3 ps-9 text-[13px] focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-zinc-600 dark:placeholder:text-zinc-400"
+                  />
+                </div>
+              </div>
               {/* قائمة المحادثات */}
               <div className="flex-1 overflow-y-auto px-2 py-1 space-y-1">
                 {conversations.length === 0 && (
@@ -79,30 +117,84 @@ export default function Sidebar({
                     ابدأ محادثة جديدة من الأعلى.
                   </p>
                 )}
-                {conversations.map((c) => (
+                {conversations.length > 0 && filtered.length === 0 && (
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 text-center mt-6 px-4 leading-6">
+                    لا توجد نتائج مطابقة لبحثك.
+                  </p>
+                )}
+                {filtered.map((c) => (
                   <div
                     key={c.id}
                     className={cn(
-                      "group flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm cursor-pointer transition",
+                      "group flex items-center gap-1.5 rounded-lg px-2.5 py-2.5 text-sm cursor-pointer transition",
                       c.id === activeId
                         ? "bg-zinc-200 dark:bg-white/10 font-medium"
                         : "hover:bg-zinc-200/60 dark:hover:bg-white/5"
                     )}
-                    onClick={() => onSelect(c.id)}
+                    onClick={() => editingId !== c.id && onSelect(c.id)}
                   >
-                    <MessageSquare size={15} className="shrink-0 text-zinc-500" />
-                    <span className="flex-1 truncate">{c.title}</span>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDelete(c.id);
-                      }}
-                      className="opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 p-1 rounded hover:bg-red-500/20 text-zinc-500 hover:text-red-500"
-                      title="حذف"
-                      aria-label={`حذف المحادثة: ${c.title}`}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <MessageSquare size={15} className="shrink-0 text-zinc-500 dark:text-zinc-400" />
+                    {editingId === c.id ? (
+                      <input
+                        value={draft}
+                        autoFocus
+                        onChange={(e) => setDraft(e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            onRename(c.id, draft);
+                            setEditingId(null);
+                          } else if (e.key === "Escape") {
+                            setEditingId(null);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (draft.trim() && draft !== c.title) onRename(c.id, draft);
+                          setEditingId(null);
+                        }}
+                        aria-label="إعادة تسمية المحادثة"
+                        className="flex-1 min-w-0 bg-transparent border border-emerald-500 rounded px-1.5 py-0.5 text-[13px] outline-none"
+                      />
+                    ) : (
+                      <span className="flex-1 truncate">{c.title}</span>
+                    )}
+                    {c.pinned && <Pin size={12} className="shrink-0 text-emerald-600" aria-label="مثبتة" />}
+                    <div className="flex items-center shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDraft(c.title);
+                          setEditingId(c.id);
+                        }}
+                        className="p-1 rounded hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                        title="إعادة تسمية"
+                        aria-label={`إعادة تسمية المحادثة: ${c.title}`}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTogglePin(c.id);
+                        }}
+                        className="p-1 rounded hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-emerald-600"
+                        title={c.pinned ? "إلغاء التثبيت" : "تثبيت"}
+                        aria-label={c.pinned ? `إلغاء تثبيت: ${c.title}` : `تثبيت: ${c.title}`}
+                      >
+                        {c.pinned ? <PinOff size={13} /> : <Pin size={13} />}
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          confirmDelete(c.id, c.title);
+                        }}
+                        className="p-1 rounded hover:bg-red-500/20 text-zinc-500 dark:text-zinc-400 hover:text-red-500"
+                        title="حذف"
+                        aria-label={`حذف المحادثة: ${c.title}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -19,7 +19,7 @@ export default function Home() {
     if (window.innerWidth < 768) setSidebarOpen(false);
   }, []);
 
-  const { conversations, active, activeId, loaded, createConversation, selectConversation, deleteConversation, persistMessages } =
+  const { conversations, active, activeId, loaded, createConversation, selectConversation, deleteConversation, renameConversation, togglePin, persistMessages } =
     useConversations(settings.model);
 
   const handleSaveSettings = useCallback((s: AgentSettings) => {
@@ -65,6 +65,8 @@ export default function Home() {
           if (window.innerWidth < 768) setSidebarOpen(false);
         }}
         onDelete={deleteConversation}
+        onRename={renameConversation}
+        onTogglePin={togglePin}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 

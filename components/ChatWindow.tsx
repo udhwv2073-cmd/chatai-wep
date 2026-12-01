@@ -140,6 +140,16 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
               key={m.id}
               message={{ id: m.id, role: m.role as "user" | "assistant", content: m.content }}
               isStreaming={isLoading && i === messages.length - 1 && m.role === "assistant"}
+              onRegenerate={m.role === "assistant" && !isLoading ? () => reload() : undefined}
+              onEditUser={
+                m.role === "user" && !isLoading
+                  ? (id, newContent) => {
+                      const clean = newContent.trim();
+                      if (!clean) return;
+                      setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, content: clean } : x)));
+                    }
+                  : undefined
+              }
             />
           ))}
 
