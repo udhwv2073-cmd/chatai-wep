@@ -10,6 +10,8 @@ interface ChatRequestBody {
   apiKey?: string;
   model?: string;
   systemPrompt?: string;
+  temperature?: number;
+  maxTokens?: number;
 }
 
 const FALLBACK_BASE_URL = "https://api.openai.com/v1";
@@ -167,6 +169,14 @@ export async function POST(req: Request) {
     parsed.apiKey?.trim() || (isOpenAI ? process.env.OPENAI_API_KEY?.trim() || "" : "");
   const modelName = parsed.model?.trim().slice(0, 200) || "gpt-4o-mini";
   const systemPrompt = parsed.systemPrompt?.trim().slice(0, 4000);
+  const temperature =
+    typeof parsed.temperature === "number" && Number.isFinite(parsed.temperature)
+      ? Math.min(2, Math.max(0, parsed.temperature))
+      : undefined;
+  const maxTokens =
+    typeof parsed.maxTokens === "number" && Number.isFinite(parsed.maxTokens)
+      ? Math.min(16000, Math.max(1, Math.floor(parsed.maxTokens)))
+      : undefined;
 
   const provider = createOpenAI({
     baseURL,
@@ -222,6 +232,8 @@ export async function POST(req: Request) {
       model: languageModel,
       system: systemPrompt || undefined,
       messages,
+      temperature,
+      maxTokens,
       // أخطاء الستريم تحدث أثناء القراءة لا لحظة الإنشاء — نحوّلها لرسالة عربية
       onError({ error }) {
         // سجل كامل للتشخيص — بدون المفتاح أبداً (error لا يحتويه، ونتجنب طباعته هنا)

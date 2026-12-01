@@ -23,7 +23,31 @@ export interface AgentSettings {
   apiKey: string;
   model: string;
   systemPrompt: string;
+  temperature?: number;
+  maxTokens?: number;
 }
+
+export const DEFAULT_SYSTEM_PROMPT =
+  "أنت مساعد ذكي مفيد. أجب بالعربية الفصحى المبسطة بوضوح واختصار، ما لم يطلب المستخدم لغة أخرى.";
+
+export const SYSTEM_TEMPLATES: { label: string; prompt: string }[] = [
+  { label: "مساعد عام", prompt: DEFAULT_SYSTEM_PROMPT },
+  {
+    label: "بريد رسمي",
+    prompt:
+      "أنت مساعد كتابة رسمية بالعربية. اكتب بأسلوب مهني مهذب ومنظم: تحية، صلب الموضوع بنقاط واضحة، وخاتمة بطلب إجراء. صحح الأخطاء اللغوية تلقائياً.",
+  },
+  {
+    label: "مدقق لغوي",
+    prompt:
+      "أنت مدقق لغوي عربي محترف. صحح الإملاء والنحو والترقيم، واشرح كل تصحيح باختصار، ثم اعرض النص المصحح كاملاً.",
+  },
+  {
+    label: "مبرمج",
+    prompt:
+      "أنت مبرمج خبير. أجب بكود نظيف مع شرح مختصر، واذكر الحالات الحدية والتعقيد الزمني عند الحاجة. فضّل الأمثلة العملية.",
+  },
+];
 
 export const DEFAULT_SETTINGS: AgentSettings = {
   // القيمة الافتراضية لـ OpenAI. يمكنك وضع أي رابط متوافق مع OpenAI API:
@@ -33,5 +57,7 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   baseURL: "https://api.openai.com/v1",
   apiKey: "",
   model: "gpt-4o-mini",
-  systemPrompt: "You are a helpful AI assistant. Answer clearly and concisely.",
+  systemPrompt: DEFAULT_SYSTEM_PROMPT,
+  temperature: 0.7,
+  maxTokens: 2000,
 };

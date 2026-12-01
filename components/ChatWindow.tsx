@@ -27,6 +27,8 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
       apiKey: settings.apiKey,
       model: settings.model,
       systemPrompt: settings.systemPrompt,
+      temperature: settings.temperature,
+      maxTokens: settings.maxTokens,
     },
   });
 
@@ -95,7 +97,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
 
   if (!conversationId) {
     return (
-      <div className="flex-1 flex items-center justify-center text-zinc-500 text-sm">
+      <div className="flex-1 flex items-center justify-center text-zinc-600 dark:text-zinc-400 text-sm">
         اختر محادثة أو ابدأ واحدة جديدة
       </div>
     );
@@ -111,24 +113,24 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
               <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-600 flex items-center justify-center text-white">
                 <Sparkles size={26} />
               </div>
-              <h1 className="text-2xl font-bold">كيف أقدر أساعدك اليوم؟</h1>
+              <h1 className="text-2xl font-bold">أهلاً بك! كيف أقدر أساعدك اليوم؟</h1>
               <p className="text-sm text-zinc-500 max-w-md mx-auto leading-6">
                 اكتب سؤالك بالأسفل. يمكنك تغيير الموديل أو الوكيل (OpenRouter / Ollama / n8n / Flowise)
                 من زر الإعدادات في الشريط الجانبي.
               </p>
               <div className="grid sm:grid-cols-2 gap-2 max-w-lg mx-auto text-start">
                 {[
-                  "اشرح لي مفهوم الـ Streaming في الذكاء الاصطناعي",
-                  "اكتب كود Python لدالة تحسب المتوسط",
-                  "ما الفرق بين REST و GraphQL؟",
-                  "ساعدني أكتب بريداً احترافياً بالعربية",
+                  { label: "اكتب بريدا رسميا", prompt: "اكتب بريدا رسميا بالعربية" },
+                  { label: "لخص نصا", prompt: "لخص النص التالي في 5 نقاط: " },
+                  { label: "صحح لغتي", prompt: "صحح لغويا النص التالي: " },
+                  { label: "ترجم", prompt: "ترجم النص التالي: " },
                 ].map((s) => (
                   <button
-                    key={s}
-                    onClick={() => setInput(s)}
+                    key={s.label}
+                    onClick={() => setInput(s.prompt)}
                     className="text-[13px] text-start border border-zinc-300 dark:border-white/15 rounded-xl px-3 py-2.5 hover:bg-zinc-100 dark:hover:bg-white/5 transition"
                   >
-                    {s}
+                    {s.label}
                   </button>
                 ))}
               </div>

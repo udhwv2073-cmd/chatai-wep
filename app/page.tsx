@@ -39,6 +39,26 @@ export default function Home() {
     if (window.innerWidth < 768) setSidebarOpen(false);
   }, [createConversation]);
 
+  // اختصارات: Ctrl+K للبحث، Ctrl+Shift+O لمحادثة جديدة
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSidebarOpen(true);
+        setTimeout(() => {
+          document.querySelector<HTMLInputElement>("[data-conv-search]")?.focus();
+        }, 50);
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        handleNew();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [handleNew]);
+
   // أنشئ محادثة أولى تلقائياً عند أول تشغيل
   useEffect(() => {
     if (loaded && conversations.length === 0) createConversation();
