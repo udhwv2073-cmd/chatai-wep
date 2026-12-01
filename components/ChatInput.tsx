@@ -46,6 +46,7 @@ export default function ChatInput({ value, onChange, onSend, onStop, isLoading }
         {isLoading ? (
           <button
             onClick={onStop}
+            aria-label="إيقاف التوليد"
             className="shrink-0 w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center hover:opacity-80"
             title="إيقاف التوليد"
           >
@@ -55,6 +56,7 @@ export default function ChatInput({ value, onChange, onSend, onStop, isLoading }
           <button
             onClick={onSend}
             disabled={!value.trim()}
+            aria-label="إرسال الرسالة"
             className="shrink-0 w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center hover:opacity-80 disabled:opacity-30 disabled:cursor-not-allowed"
             title="إرسال"
           >
@@ -62,7 +64,7 @@ export default function ChatInput({ value, onChange, onSend, onStop, isLoading }
           </button>
         )}
       </div>
-      <p className="text-center text-[11px] text-zinc-500 mt-2">
+      <p className="text-center text-[11px] text-zinc-600 dark:text-zinc-400 mt-2">
         قد يرتكب الذكاء الاصطناعي أخطاء — تحقق من المعلومات المهمة.
       </p>
     </div>

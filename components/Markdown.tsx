@@ -33,9 +33,10 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   return (
     <div className="my-3 rounded-xl overflow-hidden border border-zinc-300 dark:border-white/10" dir="ltr">
       <div className="flex items-center justify-between px-3 py-1.5 bg-zinc-200 dark:bg-white/5 text-xs">
-        <span className="font-mono text-zinc-500 dark:text-zinc-400">{language || "code"}</span>
+        <span className="font-mono text-zinc-600 dark:text-zinc-400">{language || "code"}</span>
         <button
           onClick={copy}
+          aria-label={copied ? "تم نسخ الكود" : "نسخ كتلة الكود"}
           className="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-300"
         >
           {copied ? <Check size={13} /> : <Copy size={13} />}

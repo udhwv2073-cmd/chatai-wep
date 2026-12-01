@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { X, KeyRound, Link2, Bot, SlidersHorizontal, PlugZap, CheckCircle2, XCircle, Loader2, Gift, Search, ListFilter } from "lucide-react";
 import { AgentSettings } from "@/lib/types";
 
@@ -65,12 +65,43 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
     }
   }, [open, initial]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      // حبس التركيز داخل النافذة: Tab يدوّر بين العناصر التفاعلية فقط
+      if (e.key === "Tab" && dialogRef.current) {
+        const els = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input, textarea, select, [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (els.length === 0) return;
+        const first = els[0];
+        const last = els[els.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
-    if (open) window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey);
+    // ركّز أول عنصر عند الفتح لتحسين التنقل بلوحة المفاتيح
+    const t = setTimeout(() => dialogRef.current?.querySelector<HTMLElement>("button, input")?.focus(), 30);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      clearTimeout(t);
+    };
   }, [open, onClose]);
 
   // لو غيّر المزود يدوياً، صفّر نتيجة الاختبار القديمة لأنها تخص مزوداً آخر
@@ -147,6 +178,10 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
       dir="rtl"
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="إعدادات الربط"
         className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#2f2f2f] shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -203,7 +238,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
             <p className="text-[13px] font-semibold">2️⃣ بيانات الربط</p>
             <label className="block">
               <span className="flex items-center gap-1.5 text-[13px] font-medium mb-1.5">
-                <Link2 size={14} className="text-zinc-500" /> Base URL
+                <Link2 size={14} className="text-zinc-500 dark:text-zinc-400" /> Base URL
               </span>
               <input
                 value={form.baseURL}
@@ -215,7 +250,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
             </label>
             <label className="block">
               <span className="flex items-center gap-1.5 text-[13px] font-medium mb-1.5">
-                <KeyRound size={14} className="text-zinc-500" /> API Key
+                <KeyRound size={14} className="text-zinc-500 dark:text-zinc-400" /> API Key
               </span>
               <input
                 type="password"
@@ -226,7 +261,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                 autoComplete="off"
                 className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
-              <span className="text-[11px] text-zinc-500 mt-1 block">
+              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1 block">
                 يُحفظ في متصفحك فقط ويُرسل عبر الـ Backend إلى المزود.
               </span>
             </label>
@@ -286,11 +321,11 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
               </div>
               <div className="max-h-52 overflow-y-auto space-y-1">
                 {models.length === 0 ? (
-                  <p className="text-xs text-zinc-500 text-center py-6 leading-5" dir="rtl">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 text-center py-6 leading-5" dir="rtl">
                     {testing ? "جاري الجلب من المزود..." : "لا توجد قائمة بعد — اضغط «اختبار الربط» لجلب موديلات هذا المزود فقط."}
                   </p>
                 ) : visibleModels.length === 0 ? (
-                  <p className="text-xs text-zinc-500 text-center py-6 leading-5 flex flex-col items-center gap-2" dir="rtl">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 text-center py-6 leading-5 flex flex-col items-center gap-2" dir="rtl">
                     <ListFilter size={18} className="text-zinc-400" />
                     {showFreeOnly
                       ? "هذا المزود لا يعرض موديلات مجانية — أطفئ فلتر Free لعرض الكل."

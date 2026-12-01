@@ -51,6 +51,7 @@ export default function Sidebar({
           <div className="flex items-center justify-between p-2">
             <button
               onClick={onToggle}
+              aria-label={open ? "طي الشريط الجانبي" : "فتح الشريط الجانبي"}
               className="p-2 rounded-lg hover:bg-zinc-200 dark:hover:bg-white/10"
               title={open ? "طي الشريط" : "فتح الشريط"}
             >
@@ -72,7 +73,7 @@ export default function Sidebar({
               {/* قائمة المحادثات */}
               <div className="flex-1 overflow-y-auto px-2 py-1 space-y-1">
                 {conversations.length === 0 && (
-                  <p className="text-xs text-zinc-500 text-center mt-6 px-4 leading-6">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 text-center mt-6 px-4 leading-6">
                     لا توجد محادثات بعد.
                     <br />
                     ابدأ محادثة جديدة من الأعلى.
@@ -98,6 +99,7 @@ export default function Sidebar({
                       }}
                       className="opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 p-1 rounded hover:bg-red-500/20 text-zinc-500 hover:text-red-500"
                       title="حذف"
+                      aria-label={`حذف المحادثة: ${c.title}`}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -127,6 +129,7 @@ export default function Sidebar({
             <div className="hidden md:flex flex-col items-center gap-1 p-1">
               <button
                 onClick={onNew}
+                aria-label="محادثة جديدة"
                 className="p-2.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-white/10"
                 title="محادثة جديدة"
               >
@@ -134,6 +137,7 @@ export default function Sidebar({
               </button>
               <button
                 onClick={onOpenSettings}
+                aria-label="فتح الإعدادات"
                 className="p-2.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-white/10"
                 title="الإعدادات"
               >
