@@ -30,9 +30,10 @@ export async function POST(req: Request) {
 
     // معظم المزودات المتوافقة مع OpenAI تكشف GET {baseURL}/models
     const triedUrls: string[] = [];
-    // جرّب كما هو، ثم بدون /v1 الزائدة لبعض المزودات
-    const candidates = [ `${baseURL}/models` ];
-    if (/\/v1$/i.test(baseURL)) candidates.push(`${baseURL.replace(/\/v1$/i, "")}/v1/models`);
+    const candidates = [`${baseURL}/models`];
+    // لو الرابط بدون لاحقة /v1 (مثل https://api.perplexity.ai أو http://localhost:11434)
+    // جرّب أيضاً بإضافة /v1 — كثير من المزودات تخدم القائمة هناك
+    if (!/\/v1$/i.test(baseURL)) candidates.push(`${baseURL}/v1/models`);
     let res: Response | null = null;
     let lastText = "";
     for (const u of candidates) {
@@ -55,9 +56,9 @@ export async function POST(req: Request) {
           tried: triedUrls,
           error:
             status === 401 || status === 403
-              ? `المفتاح مرفوض (401/403). تأكد أن الـ API Key من OpenCode Console صحيح وكامل (يبدأ عادة بـ sk-). الرابط المجرّب: ${triedUrls[0]}`
+              ? `المفتاح مرفوض (401/403). تأكد أن الـ API Key يخص هذا المزود وأنه كامل بدون مسافات. الرابط المجرّب: ${triedUrls[0]}`
               : status === 404
-                ? `الرابط لا يوجد فيه /models (404). جرّب Base URL: https://opencode.ai/zen/v1 لـ Zen أو https://opencode.ai/zen/go/v1 لـ Go. المجرّب: ${triedUrls.join(" , ")}`
+                ? `هذا الرابط لا يكشف قائمة /models (404). تحقق أن الـ Base URL ينتهي بـ /v1 إن كان مزود OpenAI-compatible، أو أن الوكيل يدعم GET /models. المجرّب: ${triedUrls.join(" , ")}`
                 : `فشل الاتصال (${status || "شبكة"}): ${(lastText || res?.statusText || "").slice(0, 500)} — المجرّب: ${triedUrls.join(" , ")}`,
         },
         { status: 200 }

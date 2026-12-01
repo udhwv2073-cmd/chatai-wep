@@ -112,15 +112,16 @@ export async function POST(req: Request) {
   try {
     parsed = (await req.json()) as ChatRequestBody;
   } catch {
-    return Response.json({ error: "طلب غير صالح (JSON)." }, { status: 400 });
+    // نص عادي (وليس JSON) ليظهر مباشرة في error.message لدى useChat
+    return new Response("طلب غير صالح (JSON).", { status: 400 });
   }
 
   const { messages } = parsed;
   if (!messages || !Array.isArray(messages) || messages.length === 0) {
-    return Response.json({ error: "messages array is required" }, { status: 400 });
+    return new Response("messages array is required", { status: 400 });
   }
   if (messages.length > 100) {
-    return Response.json({ error: "عدد الرسائل كبير جداً." }, { status: 400 });
+    return new Response("عدد الرسائل كبير جداً.", { status: 400 });
   }
 
   const baseURL = normalizeBaseURL(parsed.baseURL);
@@ -178,9 +179,9 @@ export async function POST(req: Request) {
       }
     }
 
-    // 3) خطأ واضح للواجهة بدل التعليق
+    // 3) خطأ واضح للواجهة بدل التعليق — نص عادي ليظهر في بطاقة الخطأ كما هو
     const statusMatch = /status\s*(\d{3})/i.exec(message);
     const status = statusMatch ? parseInt(statusMatch[1], 10) : 500;
-    return Response.json({ error: friendlyError(status, message) }, { status: 500 });
+    return new Response(friendlyError(status, message), { status: 500 });
   }
 }

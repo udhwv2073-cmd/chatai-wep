@@ -34,14 +34,14 @@ const PRESETS: { label: string; baseURL: string; model: string }[] = [
 function isFreeModel(id: string): boolean {
   const s = id.toLowerCase();
   return (
-    s.includes(":free") ||
+    s.endsWith(":free") ||
     s.endsWith("-free") ||
     s.endsWith("/free") ||
-    s.endsWith(":free") ||
-    s.includes("free") ||
+    s.endsWith(" free") ||
+    s.startsWith("free-") ||
+    s.includes(":free:") ||
     s.includes("gemini-flash-1.5-8b") ||
-    s === "big-pickle" ||
-    s === "beam-free"
+    s === "big-pickle"
   );
 }
 
@@ -176,7 +176,8 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                   <button
                     key={p.label}
                     onClick={() => {
-                      setForm((f) => ({ ...f, baseURL: p.baseURL }));
+                      // اختيار مزود جديد = Base URL + الموديل الافتراضي لهذا المزود
+                      setForm((f) => ({ ...f, baseURL: p.baseURL, model: p.model }));
                       setModels([]);
                       setTestOk(null);
                       setTestMsg("");

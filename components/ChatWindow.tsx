@@ -30,8 +30,13 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     },
   });
 
-  // عند تبديل المحادثة: حمّل رسائلها والتصق بالأسفل
+  // مرجع مستقر لدالة الإيقاف لمنع تسرب ستريم محادثة قديمة إلى الجديدة
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+
+  // عند تبديل المحادثة: أوقف أي توليد جارٍ، ثم حمّل رسائلها والتصق بالأسفل
   useEffect(() => {
+    stopRef.current();
     setMessages(
       initialMessages.map((m) => ({
         id: m.id,
@@ -136,7 +141,15 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
             />
           ))}
 
-          {error && (
+          {error && (() => {
+            // useChat قد يعيد JSON نصي {"error":"..."} — استخرج الرسالة العربية منه
+            const raw = error.message || "حدث خطأ من المزود.";
+            const m = /"error"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
+            let friendly = raw;
+            if (m) {
+              try { friendly = JSON.parse(`"${m[1]}"`); } catch { friendly = m[1]; }
+            }
+            return (
             <div
               dir="rtl"
               className="flex items-start gap-2.5 text-[13px] rounded-xl px-4 py-3 border bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300"
@@ -144,7 +157,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
               <AlertTriangle size={17} className="mt-0.5 shrink-0" />
               <div className="flex-1 leading-6">
                 <p className="font-semibold mb-0.5">تعذر إتمام الرد</p>
-                <p className="break-words">{error.message || "حدث خطأ من المزود."}</p>
+                <p className="break-words">{friendly}</p>
                 <button
                   onClick={() => reload()}
                   className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white transition"
@@ -154,7 +167,8 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
                 </button>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {isLoading && (
             <button
