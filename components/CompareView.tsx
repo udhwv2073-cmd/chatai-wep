@@ -1,0 +1,149 @@
+"use client";
+
+import { useState } from "react";
+import { useChat } from "ai/react";
+import { Send, Square } from "lucide-react";
+import MessageBubble from "./MessageBubble";
+import { AgentSettings } from "@/lib/types";
+
+interface Props {
+  settings: AgentSettings;
+}
+
+export default function CompareView({ settings }: Props) {
+  const [modelA, setModelA] = useState(settings.model);
+  const [modelB, setModelB] = useState(settings.model);
+  const [prompt, setPrompt] = useState("");
+
+  const chatA = useChat({
+    api: "/api/chat",
+    body: {
+      baseURL: settings.baseURL,
+      apiKey: settings.apiKey,
+      model: modelA.trim() || settings.model,
+      systemPrompt: settings.systemPrompt,
+      temperature: settings.temperature,
+      maxTokens: settings.maxTokens,
+    },
+  });
+
+  const chatB = useChat({
+    api: "/api/chat",
+    body: {
+      baseURL: settings.baseURL,
+      apiKey: settings.apiKey,
+      model: modelB.trim() || settings.model,
+      systemPrompt: settings.systemPrompt,
+      temperature: settings.temperature,
+      maxTokens: settings.maxTokens,
+    },
+  });
+
+  const loading = chatA.isLoading || chatB.isLoading;
+
+  const send = () => {
+    const clean = prompt.trim();
+    if (!clean || loading) return;
+    setPrompt("");
+    void chatA.append({ role: "user", content: clean });
+    void chatB.append({ role: "user", content: clean });
+  };
+
+  const stopAll = () => {
+    chatA.stop();
+    chatB.stop();
+  };
+
+  const renderColumn = (
+    title: string,
+    model: string,
+    setModel: (v: string) => void,
+    chat: typeof chatA
+  ) => (
+    <div className="flex-1 min-w-0 flex flex-col rounded-2xl border border-zinc-300 dark:border-white/15 overflow-hidden">
+      <div className="p-2 border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/5">
+        <label className="block text-[11px] text-zinc-600 dark:text-zinc-400 mb-1">{title}</label>
+        <input
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          aria-label={title}
+          dir="ltr"
+          placeholder="model-id"
+          className="w-full text-[13px] font-mono rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"
+        />
+      </div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-4 min-h-[200px] max-h-[50vh]">
+        {chat.messages.length === 0 && !chat.error && (
+          <p className="text-xs text-zinc-500 text-center mt-6">بانتظار أول سؤال…</p>
+        )}
+        {chat.messages.map((m) => (
+          <MessageBubble
+            key={m.id}
+            message={{ id: m.id, role: m.role as "user" | "assistant", content: m.content }}
+            onRegenerate={m.role === "assistant" && !loading ? () => chat.reload() : undefined}
+          />
+        ))}
+        {chat.error && (
+          <p className="text-xs text-red-600 dark:text-red-400 leading-6" dir="rtl">
+            {chat.error.message}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 flex flex-col min-w-0 h-full" dir="rtl">
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-4xl mx-auto px-4 py-4 space-y-3">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-6">
+            نفس السؤال يُرسل للموديلين معاً عبر نفس المزود وإعدادات الحرارة — المفيد لاختيار الأفضل قبل التثبيت.
+          </p>
+          <div className="flex flex-col md:flex-row gap-3">
+            {renderColumn("الموديل أ", modelA, setModelA, chatA)}
+            {renderColumn("الموديل ب", modelB, setModelB, chatB)}
+          </div>
+        </div>
+      </div>
+      <div className="p-4 pt-1">
+        <div className="w-full max-w-4xl mx-auto">
+          <div className="flex items-end gap-2 rounded-2xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#2f2f2f] shadow-sm p-2 ps-4">
+            <textarea
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              rows={1}
+              placeholder="اكتب سؤال المقارنة… (Enter للإرسال)"
+              aria-label="سؤال المقارنة للموديلين"
+              className="flex-1 bg-transparent resize-none outline-none text-[15px] leading-6 max-h-[200px] py-2 placeholder:text-zinc-500"
+              dir="auto"
+            />
+            {loading ? (
+              <button
+                onClick={stopAll}
+                aria-label="إيقاف الموديلين"
+                className="shrink-0 w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center hover:opacity-80"
+              >
+                <Square size={15} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                onClick={send}
+                disabled={!prompt.trim()}
+                aria-label="إرسال للموديلين"
+                className="shrink-0 w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center hover:opacity-80 disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                <Send size={16} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

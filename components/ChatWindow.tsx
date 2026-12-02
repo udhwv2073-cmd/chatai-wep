@@ -5,6 +5,7 @@ import { useChat } from "ai/react";
 import { Sparkles, Square, AlertTriangle, RotateCcw } from "lucide-react";
 import MessageBubble from "./MessageBubble";
 import ChatInput from "./ChatInput";
+import CompareView from "./CompareView";
 import { AgentSettings } from "@/lib/types";
 import { ChatMessage } from "@/lib/types";
 import { estimateTokens } from "@/lib/tokens";
@@ -29,6 +30,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [stickToBottom, setStickToBottom] = useState(true);
   const [customPrompts, setCustomPrompts] = useState<CustomPrompt[]>([]);
+  const [compareMode, setCompareMode] = useState(false);
 
   useEffect(() => {
     setCustomPrompts(loadPrompts());
@@ -117,8 +119,35 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     );
   }
 
+  if (compareMode) {
+    return (
+      <div className="flex-1 flex flex-col min-w-0 h-full">
+        <div className="px-4 pt-3 max-w-4xl mx-auto w-full" dir="rtl">
+          <button
+            onClick={() => setCompareMode(false)}
+            aria-pressed={true}
+            className="text-xs px-3 py-1.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black"
+          >
+            ⚖️ وضع المقارنة مفعّل — عودة للدردشة
+          </button>
+        </div>
+        <CompareView settings={settings} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 flex flex-col min-w-0 h-full">
+      <div className="px-4 pt-3 max-w-3xl mx-auto w-full" dir="rtl">
+        <button
+          onClick={() => setCompareMode(true)}
+          aria-pressed={false}
+          title="أرسل نفس السؤال لموديلين وقارن الردين"
+          className="text-xs px-3 py-1.5 rounded-full border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5"
+        >
+          ⚖️ مقارنة موديلين
+        </button>
+      </div>
       {/* الرسائل */}
       <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
