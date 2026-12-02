@@ -16,6 +16,7 @@ interface Props {
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onTogglePin: (id: string) => void;
+  onSetFolder?: (id: string, folder: string) => void;
   onOpenSettings: () => void;
 }
 
@@ -29,6 +30,7 @@ export default function Sidebar({
   onDelete,
   onRename,
   onTogglePin,
+  onSetFolder,
   onOpenSettings,
 }: Props) {
   const { theme, setTheme } = useTheme();
@@ -36,6 +38,16 @@ export default function Sidebar({
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [folderFilter, setFolderFilter] = useState<string>("all");
+
+  const folders = useMemo(() => {
+    const set = new Map<string, number>();
+    for (const c of conversations) {
+      const f = (c.folder ?? "").trim();
+      if (f) set.set(f, (set.get(f) ?? 0) + 1);
+    }
+    return Array.from(set.entries()).sort((a, b) => a[0].localeCompare(b[0], "ar"));
+  }, [conversations]);
 
   useEffect(() => {
     setMounted(true);
@@ -48,13 +60,20 @@ export default function Sidebar({
     const sorted = [...conversations].sort(
       (a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.updatedAt - a.updatedAt
     );
-    if (!q) return sorted;
-    return sorted.filter(
+    const byFolder =
+      folderFilter === "all"
+        ? sorted
+        : folderFilter === "none"
+          ? sorted.filter((c) => !(c.folder ?? "").trim())
+          : sorted.filter((c) => (c.folder ?? "").trim() === folderFilter);
+    if (!q) return byFolder;
+    return byFolder.filter(
       (c) =>
         c.title.toLowerCase().includes(q) ||
+        (c.folder ?? "").toLowerCase().includes(q) ||
         c.messages.some((m) => m.content.toLowerCase().includes(q))
     );
-  }, [conversations, query]);
+  }, [conversations, query, folderFilter]);
 
   const confirmDelete = (id: string, title: string) => {
     if (window.confirm(`حذف المحادثة «${title}» نهائياً؟`)) onDelete(id);
@@ -108,6 +127,29 @@ export default function Sidebar({
                   />
                 </div>
               </div>
+              {/* فلتر المجلدات */}
+              {folders.length > 0 && (
+                <div className="px-2 pb-1 flex flex-wrap gap-1">
+                  <button
+                    onClick={() => setFolderFilter("all")}
+                    aria-pressed={folderFilter === "all"}
+                    className={"text-[11px] px-2 py-1 rounded-full border " + (folderFilter === "all" ? "bg-zinc-900 text-white dark:bg-white dark:text-black border-transparent" : "border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400")}
+                  >
+                    الكل
+                  </button>
+                  {folders.map(([f, n]) => (
+                    <button
+                      key={f}
+                      onClick={() => setFolderFilter(folderFilter === f ? "all" : f)}
+                      aria-pressed={folderFilter === f}
+                      title={`${n} محادثة`}
+                      className={"text-[11px] px-2 py-1 rounded-full border " + (folderFilter === f ? "bg-emerald-600 text-white border-transparent" : "border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400")}
+                    >
+                      📁 {f} ({n})
+                    </button>
+                  ))}
+                </div>
+              )}
               {/* قائمة المحادثات */}
               <div className="flex-1 overflow-y-auto px-2 py-1 space-y-1">
                 {conversations.length === 0 && (
@@ -156,7 +198,10 @@ export default function Sidebar({
                         className="flex-1 min-w-0 bg-transparent border border-emerald-500 rounded px-1.5 py-0.5 text-[13px] outline-none"
                       />
                     ) : (
-                      <span className="flex-1 truncate">{c.title}</span>
+                      <span className="flex-1 truncate">
+                        {c.folder ? <span className="text-emerald-600">📁 {c.folder} / </span> : null}
+                        {c.title}
+                      </span>
                     )}
                     {c.pinned && <Pin size={12} className="shrink-0 text-emerald-600" aria-label="مثبتة" />}
                     <div className="flex items-center shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
@@ -172,6 +217,20 @@ export default function Sidebar({
                       >
                         <Pencil size={13} />
                       </button>
+                      {onSetFolder && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const next = window.prompt("المجلد (اتركه فارغاً للإزالة):", c.folder ?? "") ?? "";
+                            if (next !== (c.folder ?? "")) onSetFolder(c.id, next);
+                          }}
+                          className="p-1 rounded hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-emerald-600"
+                          title="نقل لمجلد"
+                          aria-label={`نقل للمجلد: ${c.title}`}
+                        >
+                          📁
+                        </button>
+                      )}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

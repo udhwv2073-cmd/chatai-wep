@@ -74,6 +74,13 @@ export function useConversations(model: string) {
     if (cur) chatRepository.save({ ...cur, pinned: !cur.pinned }).catch(() => {});
   }, []);
 
+  const setConversationFolder = useCallback((id: string, folder: string) => {
+    const clean = folder.trim().slice(0, 30);
+    setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, folder: clean || undefined, updatedAt: Date.now() } : c)));
+    const cur = conversationsRef.current.find((c) => c.id === id);
+    if (cur) chatRepository.save({ ...cur, folder: clean || undefined, updatedAt: Date.now() }).catch(() => {});
+  }, []);
+
   const deleteConversation = useCallback((id: string) => {
     const current = conversationsRef.current;
     const next = current.filter((c) => c.id !== id);
@@ -120,6 +127,7 @@ export function useConversations(model: string) {
     deleteConversation,
     renameConversation,
     togglePin,
+    setConversationFolder,
     persistMessages,
   };
 }

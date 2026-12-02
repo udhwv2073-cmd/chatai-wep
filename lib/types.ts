@@ -16,6 +16,7 @@ export interface Conversation {
   updatedAt: number;
   model: string;
   pinned?: boolean;
+  folder?: string;
 }
 
 export interface AgentSettings {
