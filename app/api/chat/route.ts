@@ -4,14 +4,41 @@ import { streamText, type CoreMessage } from "ai";
 export const runtime = "edge";
 export const maxDuration = 60;
 
+interface Attachment {
+  name?: string;
+  contentType?: string;
+  url: string;
+}
+
+type UIMessage = CoreMessage & { experimental_attachments?: Attachment[] };
+
 interface ChatRequestBody {
-  messages: CoreMessage[];
+  messages: UIMessage[];
   baseURL?: string;
   apiKey?: string;
   model?: string;
   systemPrompt?: string;
   temperature?: number;
   maxTokens?: number;
+}
+
+const MAX_IMAGE_ATTACHMENTS = 4;
+
+/** يزيل الصور من الرسائل (للأكيد على حجم الطلب لمسارات الوكلاء) */
+function textOnlyMessages(messages: UIMessage[]): CoreMessage[] {
+  return messages.map((m) => {
+    const atts = m.experimental_attachments ?? [];
+    if (!atts.length) {
+      const { experimental_attachments: _drop, ...rest } = m;
+      void _drop;
+      return rest as CoreMessage;
+    }
+    const note = `\n\n[مرفقات: ${atts.map((a) => a.name ?? "صورة").join(", ")}]`;
+    const content = typeof m.content === "string" ? `${m.content}${note}` : m.content;
+    const { experimental_attachments: _drop, ...rest } = m;
+    void _drop;
+    return { ...rest, content } as CoreMessage;
+  });
 }
 
 const FALLBACK_BASE_URL = "https://api.openai.com/v1";
@@ -158,6 +185,23 @@ export async function POST(req: Request) {
     return new Response("عدد الرسائل كبير جداً.", { status: 400 });
   }
 
+  // حدّ آمن للصور المرفقة (data URLs) — يمنع تجاوز حدود الخادم
+  let imageCount = 0;
+  let totalAttachmentChars = 0;
+  for (const m of messages) {
+    for (const a of m.experimental_attachments ?? []) {
+      if (!a || typeof a.url !== "string") continue;
+      imageCount++;
+      totalAttachmentChars += a.url.length;
+    }
+  }
+  if (imageCount > MAX_IMAGE_ATTACHMENTS) {
+    return new Response(`الحد الأقصى ${MAX_IMAGE_ATTACHMENTS} صور مرفقة في الطلب.`, { status: 400 });
+  }
+  if (totalAttachmentChars > 12_000_000) {
+    return new Response("حجم الصور المرفقة كبير جداً — استخدم صوراً أصغر.", { status: 413 });
+  }
+
   const baseURL = normalizeBaseURL(parsed.baseURL);
   const blocked = baseURLBlockedReason(baseURL);
   if (blocked) {
@@ -201,7 +245,8 @@ export async function POST(req: Request) {
           "Content-Type": "application/json",
           ...(rawKey ? { Authorization: `Bearer ${rawKey}` } : {}),
         },
-        body: JSON.stringify({ messages, model: modelName, systemPrompt }),
+        // الوكلاء لا يفهمون data URLs — نرسل النص مع أسماء المرفقات فقط
+        body: JSON.stringify({ messages: textOnlyMessages(messages), model: modelName, systemPrompt }),
         signal: controller.signal,
       }).finally(() => clearTimeout(timer));
 

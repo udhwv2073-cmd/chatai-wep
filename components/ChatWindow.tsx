@@ -2,20 +2,23 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "ai/react";
-import { Sparkles, Square, AlertTriangle, RotateCcw } from "lucide-react";
+import { Sparkles, Square, AlertTriangle, RotateCcw, Search, ChevronUp, ChevronDown, X } from "lucide-react";
 import MessageBubble from "./MessageBubble";
 import ChatInput from "./ChatInput";
 import CompareView from "./CompareView";
 import { AgentSettings } from "@/lib/types";
-import { ChatMessage } from "@/lib/types";
+import { ChatMessage, MessageAttachment } from "@/lib/types";
 import { estimateTokens } from "@/lib/tokens";
 import { addPrompt, loadPrompts, removePrompt, type CustomPrompt } from "@/lib/prompts";
+import { compressImage, MAX_ATTACHMENTS } from "@/lib/images";
 
 interface Props {
   conversationId: string | null;
   initialMessages: ChatMessage[];
   settings: AgentSettings;
   onMessagesChange: (conversationId: string, messages: ChatMessage[], firstUserText?: string) => void;
+  /** يحفظ ردّي المقارنة كمحادثة جديدة */
+  onSaveComparison?: (msgs: { role: "user" | "assistant"; content: string }[]) => void;
 }
 
 const DEFAULT_CARDS = [
@@ -56,12 +59,17 @@ function exportConversationJSON(id: string | null, msgs: { role: string; content
   );
 }
 
-export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange }: Props) {
+export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange, onSaveComparison }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [stickToBottom, setStickToBottom] = useState(true);
   const [customPrompts, setCustomPrompts] = useState<CustomPrompt[]>([]);
   const [compareMode, setCompareMode] = useState(false);
+  const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [matchIdx, setMatchIdx] = useState(0);
 
   useEffect(() => {
     setCustomPrompts(loadPrompts());
@@ -97,9 +105,12 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         id: m.id,
         role: m.role as "user" | "assistant" | "system",
         content: m.content,
+        ...(m.attachments?.length ? { experimental_attachments: m.attachments } : {}),
       }))
     );
     setStickToBottom(true);
+    setAttachments([]);
+    setSearchQuery("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
@@ -117,6 +128,9 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         content: m.content,
         // حافظ على createdAt الأصلي حتى لا تُكسر الاستعادة/الترتيب الزمني
         createdAt: prevById.get(m.id) ?? Date.now(),
+        ...(m.experimental_attachments?.length
+          ? { attachments: m.experimental_attachments as MessageAttachment[] }
+          : {}),
       }));
     const firstUser = messages.find((m) => m.role === "user")?.content;
     if (firstUser && !firstUserTextRef.current) firstUserTextRef.current = firstUser;
@@ -142,11 +156,66 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     }
   }, [messages, isLoading, stickToBottom]);
 
-  const send = () => {
-    if (!input.trim() || isLoading) return;
-    setStickToBottom(true);
-    handleSubmit();
+  const addFiles = async (files: FileList) => {
+    setAttachmentError("");
+    const room = MAX_ATTACHMENTS - attachments.length;
+    if (room <= 0) {
+      setAttachmentError(`الحد الأقصى ${MAX_ATTACHMENTS} صور في الرسالة الواحدة.`);
+      return;
+    }
+    const picked = Array.from(files).slice(0, room);
+    const results: MessageAttachment[] = [];
+    for (const f of picked) {
+      try {
+        results.push(await compressImage(f));
+      } catch (e) {
+        setAttachmentError(e instanceof Error ? e.message : "تعذر إرفاق الصورة.");
+      }
+    }
+    if (results.length) setAttachments((prev) => [...prev, ...results].slice(0, MAX_ATTACHMENTS));
   };
+
+  const send = () => {
+    if ((!input.trim() && attachments.length === 0) || isLoading) return;
+    setStickToBottom(true);
+    const opts = attachments.length ? { experimental_attachments: attachments } : undefined;
+    handleSubmit(undefined, opts);
+    setAttachments([]);
+    setAttachmentError("");
+  };
+
+  // نتائج البحث داخل المحادثة + التنقل بينها (Ctrl+F)
+  const matches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [] as number[];
+    return messages.reduce<number[]>((acc, m, i) => {
+      if (m.content.toLowerCase().includes(q)) acc.push(i);
+      return acc;
+    }, []);
+  }, [messages, searchQuery]);
+
+  useEffect(() => {
+    setMatchIdx(0);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const idx = matches[matchIdx];
+    if (idx === undefined) return;
+    const id = messages[idx]?.id;
+    if (id) document.getElementById(`msg-${id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [matchIdx, matches, messages]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && messages.length > 0) {
+        e.preventDefault();
+        setSearchOpen(true);
+        setTimeout(() => document.querySelector<HTMLInputElement>("[data-msg-search]")?.focus(), 30);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [messages.length]);
 
   if (!conversationId) {
     return (
@@ -168,7 +237,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
             ⚖️ وضع المقارنة مفعّل — عودة للدردشة
           </button>
         </div>
-        <CompareView settings={settings} />
+        <CompareView settings={settings} onSave={onSaveComparison} />
       </div>
     );
   }
@@ -186,6 +255,15 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         </button>
         {messages.length > 0 && (
           <>
+            <button
+              onClick={() => setSearchOpen((v) => !v)}
+              title="بحث داخل المحادثة (Ctrl+F)"
+              aria-label="بحث داخل المحادثة"
+              aria-pressed={searchOpen}
+              className="text-xs px-3 py-1.5 rounded-full border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5 flex items-center gap-1"
+            >
+              <Search size={12} /> بحث
+            </button>
             <button
               onClick={() => exportConversationMD(messages.map((m) => ({ role: m.role, content: m.content })))}
               title="تنزيل المحادثة كملف Markdown"
@@ -205,6 +283,64 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           </>
         )}
       </div>
+      {searchOpen && messages.length > 0 && (
+        <div className="px-4 max-w-3xl mx-auto w-full" dir="rtl">
+          <div className="flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#2f2f2f] px-2 py-1.5">
+            <Search size={14} className="text-zinc-400 shrink-0" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (matches.length === 0) return;
+                  setMatchIdx((i) => (e.shiftKey ? (i - 1 + matches.length) % matches.length : (i + 1) % matches.length));
+                } else if (e.key === "Escape") {
+                  setSearchOpen(false);
+                  setSearchQuery("");
+                }
+              }}
+              data-msg-search
+              placeholder="ابحث في هذه المحادثة… (Enter للتنقل)"
+              aria-label="بحث داخل المحادثة"
+              className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-zinc-500"
+            />
+            <span className="text-[11px] text-zinc-500 shrink-0 tabular-nums" aria-live="polite">
+              {searchQuery.trim()
+                ? matches.length
+                  ? `${matchIdx + 1}/${matches.length}`
+                  : "0/0"
+                : ""}
+            </span>
+            <button
+              onClick={() => matches.length && setMatchIdx((i) => (i - 1 + matches.length) % matches.length)}
+              disabled={matches.length === 0}
+              aria-label="النتيجة السابقة"
+              className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30"
+            >
+              <ChevronUp size={14} />
+            </button>
+            <button
+              onClick={() => matches.length && setMatchIdx((i) => (i + 1) % matches.length)}
+              disabled={matches.length === 0}
+              aria-label="النتيجة التالية"
+              className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30"
+            >
+              <ChevronDown size={14} />
+            </button>
+            <button
+              onClick={() => {
+                setSearchOpen(false);
+                setSearchQuery("");
+              }}
+              aria-label="إغلاق البحث"
+              className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-white/10"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
       {/* الرسائل */}
       <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
@@ -267,9 +403,15 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           )}
 
           {messages.map((m, i) => (
+            <div key={m.id} id={`msg-${m.id}`}>
             <MessageBubble
-              key={m.id}
-              message={{ id: m.id, role: m.role as "user" | "assistant", content: m.content }}
+              message={{
+                id: m.id,
+                role: m.role as "user" | "assistant",
+                content: m.content,
+                attachments: m.experimental_attachments as MessageAttachment[] | undefined,
+              }}
+              highlighted={matches.includes(i) && matches[matchIdx] === i}
               isStreaming={isLoading && i === messages.length - 1 && m.role === "assistant"}
               onRegenerate={m.role === "assistant" && !isLoading ? () => reload() : undefined}
               onEditUser={
@@ -292,6 +434,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
                   : undefined
               }
             />
+            </div>
           ))}
 
           {error && (() => {
@@ -352,6 +495,10 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           isLoading={isLoading}
           model={settings.model}
           systemTokens={estimateTokens(settings.systemPrompt ?? "")}
+          attachments={attachments}
+          onAddFiles={addFiles}
+          onRemoveAttachment={(i) => setAttachments((prev) => prev.filter((_, idx) => idx !== i))}
+          attachmentError={attachmentError}
         />
       </div>
     </div>

@@ -4,11 +4,13 @@ import { useState } from "react";
 import { Bot, Check, Copy, Pencil, RotateCw } from "lucide-react";
 import Markdown from "./Markdown";
 import { isArabic, cn } from "@/lib/utils";
+import type { MessageAttachment } from "@/lib/types";
 
 export interface UIMessage {
   id: string;
   role: "user" | "assistant" | "system" | "data";
   content: string;
+  attachments?: MessageAttachment[];
 }
 
 interface Props {
@@ -16,6 +18,29 @@ interface Props {
   isStreaming?: boolean;
   onRegenerate?: () => void;
   onEditUser?: (id: string, newContent: string) => void;
+  /** تمييز الرسالة أثناء التنقل في نتائج البحث داخل المحادثة */
+  highlighted?: boolean;
+}
+
+function Attachments({ items }: { items?: MessageAttachment[] }) {
+  if (!items?.length) return null;
+  return (
+    <div className="flex flex-wrap gap-2 mb-2">
+      {items.map((a, i) => (
+        <a
+          key={`${a.name}-${i}`}
+          href={a.url}
+          target="_blank"
+          rel="noreferrer noopener"
+          title={a.name}
+          className="block rounded-lg overflow-hidden border border-zinc-300 dark:border-white/15 hover:opacity-90"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={a.url} alt={a.name} className="h-28 w-28 object-cover" />
+        </a>
+      ))}
+    </div>
+  );
 }
 
 async function copyText(t: string) {
@@ -38,7 +63,7 @@ async function copyText(t: string) {
   }
 }
 
-export default function MessageBubble({ message, isStreaming, onRegenerate, onEditUser }: Props) {
+export default function MessageBubble({ message, isStreaming, onRegenerate, onEditUser, highlighted }: Props) {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
@@ -56,7 +81,10 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
     return (
       <div className="flex justify-end group">
         <div
-          className="max-w-[85%] md:max-w-[75%] rounded-2xl px-4 py-2.5 bg-zinc-200 dark:bg-white/10"
+          className={cn(
+            "max-w-[85%] md:max-w-[75%] rounded-2xl px-4 py-2.5 bg-zinc-200 dark:bg-white/10 transition",
+            highlighted && "ring-2 ring-amber-400 bg-amber-100 dark:bg-amber-500/20"
+          )}
           dir={rtl ? "rtl" : "ltr"}
         >
           {editing ? (
@@ -93,6 +121,7 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
             </div>
           ) : (
             <>
+              <Attachments items={message.attachments} />
               <div className="whitespace-pre-wrap text-[15px] leading-7">{message.content}</div>
               <div className="flex gap-1 mt-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition">
                 <button
@@ -125,11 +154,12 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
   }
 
   return (
-    <div className="flex gap-3 group">
+    <div className={cn("flex gap-3 group rounded-xl transition", highlighted && "bg-amber-100/60 dark:bg-amber-500/10 px-2 py-1")}>
       <div className="shrink-0 w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white mt-1">
         <Bot size={17} />
       </div>
       <div className={cn("flex-1 min-w-0 pt-1")} dir={rtl ? "rtl" : "ltr"}>
+        <Attachments items={message.attachments} />
         {message.content ? (
           <Markdown content={message.content} isStreaming={isStreaming} />
         ) : (

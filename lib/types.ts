@@ -1,11 +1,18 @@
 // أنواع البيانات الأساسية — مصممة لتكون متوافقة مع قاعدة بيانات مستقبلية (SaaS)
 // عند الانتقال لـ DB (مثل Prisma + Postgres) ستحتفظ بنفس الواجهات مع تغيير طبقة storage فقط.
 
+export interface MessageAttachment {
+  name: string;
+  contentType: string;
+  url: string; // data URL (صورة مضغوطة)
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
   createdAt: number;
+  attachments?: MessageAttachment[];
 }
 
 export interface Conversation {

@@ -8,9 +8,10 @@ import { AgentSettings } from "@/lib/types";
 
 interface Props {
   settings: AgentSettings;
+  onSave?: (msgs: { role: "user" | "assistant"; content: string }[]) => void;
 }
 
-export default function CompareView({ settings }: Props) {
+export default function CompareView({ settings, onSave }: Props) {
   const [modelA, setModelA] = useState(settings.model);
   const [modelB, setModelB] = useState(settings.model);
   const [prompt, setPrompt] = useState("");
@@ -66,6 +67,25 @@ export default function CompareView({ settings }: Props) {
     chatB.stop();
   };
 
+  const saveComparison = () => {
+    if (!onSave) return;
+    const out: { role: "user" | "assistant"; content: string }[] = [];
+    const maxLen = Math.max(chatA.messages.length, chatB.messages.length);
+    for (let i = 0; i < maxLen; i++) {
+      const a = chatA.messages[i];
+      const b = chatB.messages[i];
+      if (a) out.push({ role: a.role as "user" | "assistant", content: a.content });
+      if (b && b.role === "assistant") {
+        out.push({ role: "assistant", content: `**الموديل ب (${modelB || settings.model}):**\n\n${b.content}` });
+      } else if (b && b.role === "user" && (!a || a.role !== "user")) {
+        out.push({ role: "user", content: b.content });
+      }
+    }
+    onSave(out);
+  };
+
+  const hasResult = chatA.messages.some((m) => m.role === "assistant") || chatB.messages.some((m) => m.role === "assistant");
+
   const renderColumn = (
     title: string,
     model: string,
@@ -115,6 +135,14 @@ export default function CompareView({ settings }: Props) {
             {renderColumn("الموديل أ", modelA, setModelA, chatA)}
             {renderColumn("الموديل ب", modelB, setModelB, chatB)}
           </div>
+          {onSave && hasResult && (
+            <button
+              onClick={saveComparison}
+              className="text-xs font-semibold px-3 py-1.5 rounded-full border border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+            >
+              💾 حفظ المقارنة كمحادثة
+            </button>
+          )}
         </div>
       </div>
       <div className="p-4 pt-1">

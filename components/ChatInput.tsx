@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, ImagePlus, Square, X } from "lucide-react";
 import { estimateCostUSD, estimateTokens, formatCost } from "@/lib/tokens";
+import type { MessageAttachment } from "@/lib/types";
 
 interface Props {
   value: string;
@@ -12,13 +13,30 @@ interface Props {
   isLoading: boolean;
   model?: string;
   systemTokens?: number;
+  attachments?: MessageAttachment[];
+  onAddFiles?: (files: FileList) => void;
+  onRemoveAttachment?: (index: number) => void;
+  attachmentError?: string;
 }
 
-export default function ChatInput({ value, onChange, onSend, onStop, isLoading, model, systemTokens }: Props) {
+export default function ChatInput({
+  value,
+  onChange,
+  onSend,
+  onStop,
+  isLoading,
+  model,
+  systemTokens,
+  attachments = [],
+  onAddFiles,
+  onRemoveAttachment,
+  attachmentError,
+}: Props) {
   const inputTokens = estimateTokens(value);
   const totalTokens = inputTokens + (systemTokens ?? 0);
   const cost = model ? estimateCostUSD(totalTokens, model) : null;
   const ref = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   // تمدد تلقائي مع النص
   useEffect(() => {
@@ -32,13 +50,66 @@ export default function ChatInput({ value, onChange, onSend, onStop, isLoading, 
     // Enter للإرسال — Shift+Enter لسطر جديد
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      if (value.trim() && !isLoading) onSend();
+      if ((value.trim() || attachments.length > 0) && !isLoading) onSend();
     }
   };
 
+  const canSend = (value.trim() || attachments.length > 0) && !isLoading;
+
   return (
     <div className="w-full max-w-3xl mx-auto">
-      <div className="flex items-end gap-2 rounded-2xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#2f2f2f] shadow-sm p-2 ps-4">
+      {attachments.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-2 px-1">
+          {attachments.map((a, i) => (
+            <div
+              key={`${a.name}-${i}`}
+              className="relative group rounded-xl overflow-hidden border border-zinc-300 dark:border-white/15"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={a.url} alt={a.name} className="h-16 w-16 object-cover" />
+              <button
+                onClick={() => onRemoveAttachment?.(i)}
+                aria-label={`إزالة الصورة ${a.name}`}
+                title="إزالة"
+                className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-red-600"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {attachmentError && (
+        <p className="text-[11px] text-red-600 dark:text-red-400 mb-1.5 px-1" role="alert">
+          {attachmentError}
+        </p>
+      )}
+      <div className="flex items-end gap-1 rounded-2xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#2f2f2f] shadow-sm p-2 ps-2">
+        {onAddFiles && (
+          <>
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={isLoading}
+              aria-label="إرفاق صورة"
+              title="إرفاق صورة"
+              className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30"
+            >
+              <ImagePlus size={18} />
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              aria-label="اختر صوراً لإرفاقها"
+              onChange={(e) => {
+                if (e.target.files?.length) onAddFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </>
+        )}
         <textarea
           ref={ref}
           value={value}
@@ -46,7 +117,8 @@ export default function ChatInput({ value, onChange, onSend, onStop, isLoading, 
           onKeyDown={handleKeyDown}
           rows={1}
           placeholder="اسأل أي شيء… (Enter للإرسال — Shift+Enter لسطر جديد)"
-          className="flex-1 bg-transparent resize-none outline-none text-[15px] leading-6 max-h-[200px] py-2 placeholder:text-zinc-500"
+          aria-label="نص الرسالة"
+          className="flex-1 bg-transparent resize-none outline-none text-[15px] leading-6 max-h-[200px] py-2 px-1 placeholder:text-zinc-500"
           dir="auto"
         />
         {isLoading ? (
@@ -61,7 +133,7 @@ export default function ChatInput({ value, onChange, onSend, onStop, isLoading, 
         ) : (
           <button
             onClick={onSend}
-            disabled={!value.trim()}
+            disabled={!canSend}
             aria-label="إرسال الرسالة"
             className="shrink-0 w-9 h-9 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center hover:opacity-80 disabled:opacity-30 disabled:cursor-not-allowed"
             title="إرسال"

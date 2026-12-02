@@ -52,6 +52,27 @@ export function useConversations(model: string) {
     return c.id;
   }, [model]);
 
+  /** ينشئ محادثة جاهزة برسائلها (مثل حفظ نتيجة المقارنة) ويجعلها النشطة */
+  const createConversationWith = useCallback(
+    async (msgs: ChatMessage[]): Promise<string> => {
+      const now = Date.now();
+      const firstUser = msgs.find((m) => m.role === "user")?.content ?? "";
+      const c: Conversation = {
+        id: generateId(),
+        title: firstUser ? conversationTitleFromMessage(firstUser) : "محادثة جديدة",
+        messages: msgs,
+        createdAt: now,
+        updatedAt: now,
+        model,
+      };
+      setConversations((prev) => [c, ...prev]);
+      setActiveId(c.id);
+      await chatRepository.save(c).catch(() => {});
+      return c.id;
+    },
+    [model]
+  );
+
   const selectConversation = useCallback((id: string) => {
     setActiveId(id);
   }, []);
@@ -123,6 +144,7 @@ export function useConversations(model: string) {
     activeId,
     loaded,
     createConversation,
+    createConversationWith,
     selectConversation,
     deleteConversation,
     renameConversation,

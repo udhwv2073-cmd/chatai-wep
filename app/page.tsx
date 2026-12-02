@@ -19,7 +19,7 @@ export default function Home() {
     if (window.innerWidth < 768) setSidebarOpen(false);
   }, []);
 
-  const { conversations, active, activeId, loaded, createConversation, selectConversation, deleteConversation, renameConversation, togglePin, setConversationFolder, persistMessages } =
+  const { conversations, active, activeId, loaded, createConversation, createConversationWith, selectConversation, deleteConversation, renameConversation, togglePin, setConversationFolder, persistMessages } =
     useConversations(settings.model);
 
   const handleSaveSettings = useCallback((s: AgentSettings) => {
@@ -32,6 +32,20 @@ export default function Home() {
       void persistMessages(conversationId, messages, firstUserText);
     },
     [persistMessages]
+  );
+
+  const handleSaveComparison = useCallback(
+    (msgs: { role: "user" | "assistant"; content: string }[]) => {
+      const now = Date.now();
+      const withIds: ChatMessage[] = msgs.map((m, i) => ({
+        id: `cmp-${now.toString(36)}-${i}`,
+        role: m.role,
+        content: m.content,
+        createdAt: now + i,
+      }));
+      void createConversationWith(withIds);
+    },
+    [createConversationWith]
   );
 
   const handleNew = useCallback(() => {
@@ -115,6 +129,7 @@ export default function Home() {
             initialMessages={active?.messages ?? []}
             settings={settings}
             onMessagesChange={handleMessagesChange}
+            onSaveComparison={handleSaveComparison}
           />
         )}
       </main>
