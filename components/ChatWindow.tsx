@@ -8,6 +8,7 @@ import ChatInput from "./ChatInput";
 import { AgentSettings } from "@/lib/types";
 import { ChatMessage } from "@/lib/types";
 import { estimateTokens } from "@/lib/tokens";
+import { addPrompt, loadPrompts, removePrompt, type CustomPrompt } from "@/lib/prompts";
 
 interface Props {
   conversationId: string | null;
@@ -16,10 +17,22 @@ interface Props {
   onMessagesChange: (conversationId: string, messages: ChatMessage[], firstUserText?: string) => void;
 }
 
+const DEFAULT_CARDS = [
+  { label: "اكتب بريدا رسميا", prompt: "اكتب بريدا رسميا بالعربية" },
+  { label: "لخص نصا", prompt: "لخص النص التالي في 5 نقاط: " },
+  { label: "صحح لغتي", prompt: "صحح لغويا النص التالي: " },
+  { label: "ترجم", prompt: "ترجم النص التالي: " },
+];
+
 export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [stickToBottom, setStickToBottom] = useState(true);
+  const [customPrompts, setCustomPrompts] = useState<CustomPrompt[]>([]);
+
+  useEffect(() => {
+    setCustomPrompts(loadPrompts());
+  }, []);
 
   const { messages, input, setInput, handleSubmit, isLoading, stop, setMessages, error, reload } = useChat({
     api: "/api/chat",
@@ -120,12 +133,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
                 من زر الإعدادات في الشريط الجانبي.
               </p>
               <div className="grid sm:grid-cols-2 gap-2 max-w-lg mx-auto text-start">
-                {[
-                  { label: "اكتب بريدا رسميا", prompt: "اكتب بريدا رسميا بالعربية" },
-                  { label: "لخص نصا", prompt: "لخص النص التالي في 5 نقاط: " },
-                  { label: "صحح لغتي", prompt: "صحح لغويا النص التالي: " },
-                  { label: "ترجم", prompt: "ترجم النص التالي: " },
-                ].map((s) => (
+                {DEFAULT_CARDS.map((s) => (
                   <button
                     key={s.label}
                     onClick={() => setInput(s.prompt)}
@@ -134,7 +142,41 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
                     {s.label}
                   </button>
                 ))}
+                {customPrompts.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-stretch gap-1 text-[13px] border border-emerald-500/40 dark:border-emerald-500/30 rounded-xl overflow-hidden"
+                  >
+                    <button
+                      onClick={() => setInput(p.prompt)}
+                      className="flex-1 text-start px-3 py-2.5 hover:bg-zinc-100 dark:hover:bg-white/5 transition"
+                      title={p.prompt}
+                    >
+                      ⭐ {p.label}
+                    </button>
+                    <button
+                      onClick={() => setCustomPrompts(removePrompt(p.id))}
+                      aria-label={`حذف البرومبت: ${p.label}`}
+                      title="حذف"
+                      className="px-2 text-zinc-500 hover:text-red-500"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
+              {input.trim() && (
+                <button
+                  onClick={() => {
+                    const label = window.prompt("اسم البطاقة (يظهر في الزر):", input.trim().slice(0, 30)) ?? "";
+                    if (!label && label !== "") return;
+                    setCustomPrompts(addPrompt(label || input.trim().slice(0, 30), input.trim()));
+                  }}
+                  className="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/5"
+                >
+                  ⭐ حفظ ما في الحقل كبطاقة
+                </button>
+              )}
             </div>
           )}
 
