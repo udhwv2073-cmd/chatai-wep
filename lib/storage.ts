@@ -33,8 +33,15 @@ class LocalStorageRepository implements ChatRepository {
   private writeAll(list: Conversation[]) {
     try {
       localStorage.setItem(KEY, JSON.stringify(list));
-    } catch {
-      // تجاهل
+    } catch (e) {
+      // الحصة ممتلئة — ننبه المستخدم بدل الصمت
+      if (typeof window !== "undefined") {
+        const isQuota =
+          e instanceof DOMException && (e.name === "QuotaExceededError" || e.code === 22);
+        if (isQuota) {
+          window.dispatchEvent(new CustomEvent("ai-chat:quota-exceeded"));
+        }
+      }
     }
   }
 
@@ -64,6 +71,41 @@ class LocalStorageRepository implements ChatRepository {
 }
 
 export const chatRepository: ChatRepository = new LocalStorageRepository();
+
+export const CONVERSATIONS_KEY = KEY;
+
+/** حجم المحادثات المخزنة بالبايت (تقريبي) + نسبة من ~5MB */
+export function getConversationsUsage(): { bytes: number; percent: number } {
+  if (typeof window === "undefined") return { bytes: 0, percent: 0 };
+  try {
+    const raw = localStorage.getItem(KEY) ?? "";
+    const bytes = new TextEncoder().encode(raw).length;
+    return { bytes, percent: Math.min(100, (bytes / (5 * 1024 * 1024)) * 100) };
+  } catch {
+    return { bytes: 0, percent: 0 };
+  }
+}
+
+export function exportAllConversations(): string {
+  if (typeof window === "undefined") return "[]";
+  return localStorage.getItem(KEY) ?? "[]";
+}
+
+/** استيراد نسخة احتياطية — يدمج بالمعرف ويتجاهل التالف. يرجع عدد المستورد */
+export function importConversations(json: string): number {
+  const arr = JSON.parse(json) as Conversation[];
+  if (!Array.isArray(arr)) throw new Error("not-array");
+  const valid = arr.filter(
+    (c) => c && typeof c.id === "string" && typeof c.title === "string" && Array.isArray(c.messages)
+  );
+  if (typeof window === "undefined") return 0;
+  const raw = localStorage.getItem(KEY);
+  const existing: Conversation[] = raw ? (JSON.parse(raw) as Conversation[]) : [];
+  const byId = new Map(existing.map((c) => [c.id, c]));
+  for (const c of valid.slice(0, 1000)) byId.set(c.id, c);
+  localStorage.setItem(KEY, JSON.stringify(Array.from(byId.values())));
+  return valid.length;
+}
 
 // مثال للتحويل المستقبلي إلى DB (لا تحذفه — مرجع للتوسعة SaaS):
 // export class ApiChatRepository implements ChatRepository {

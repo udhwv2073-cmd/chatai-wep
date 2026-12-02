@@ -25,6 +25,37 @@ const DEFAULT_CARDS = [
   { label: "ترجم", prompt: "ترجم النص التالي: " },
 ];
 
+function downloadFile(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportConversationMD(msgs: { role: string; content: string }[]) {
+  const lines = msgs.map((m) =>
+    m.role === "user" ? `## 🙋 أنت\n\n${m.content}` : `## 🤖 المساعد\n\n${m.content}`
+  );
+  downloadFile(
+    `chat-${new Date().toISOString().slice(0, 10)}.md`,
+    `# محادثة AI Chat\n\n${lines.join("\n\n---\n\n")}\n`,
+    "text/markdown"
+  );
+}
+
+function exportConversationJSON(id: string | null, msgs: { role: string; content: string }[]) {
+  downloadFile(
+    `chat-${(id ?? "export").slice(0, 8)}.json`,
+    JSON.stringify({ id, exportedAt: new Date().toISOString(), messages: msgs }, null, 2),
+    "application/json"
+  );
+}
+
 export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -144,7 +175,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
 
   return (
     <div className="flex-1 flex flex-col min-w-0 h-full">
-      <div className="px-4 pt-3 max-w-3xl mx-auto w-full" dir="rtl">
+      <div className="px-4 pt-3 max-w-3xl mx-auto w-full flex items-center gap-2" dir="rtl">
         <button
           onClick={() => setCompareMode(true)}
           aria-pressed={false}
@@ -153,6 +184,26 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         >
           ⚖️ مقارنة موديلين
         </button>
+        {messages.length > 0 && (
+          <>
+            <button
+              onClick={() => exportConversationMD(messages.map((m) => ({ role: m.role, content: m.content })))}
+              title="تنزيل المحادثة كملف Markdown"
+              aria-label="تصدير المحادثة Markdown"
+              className="text-xs px-3 py-1.5 rounded-full border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5"
+            >
+              ⬇️ MD
+            </button>
+            <button
+              onClick={() => exportConversationJSON(conversationId, messages.map((m) => ({ role: m.role, content: m.content })))}
+              title="تنزيل المحادثة كملف JSON"
+              aria-label="تصدير المحادثة JSON"
+              className="text-xs px-3 py-1.5 rounded-full border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5"
+            >
+              ⬇️ JSON
+            </button>
+          </>
+        )}
       </div>
       {/* الرسائل */}
       <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
@@ -226,7 +277,17 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
                   ? (id, newContent) => {
                       const clean = newContent.trim();
                       if (!clean) return;
-                      setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, content: clean } : x)));
+                      // عدّل رسالة المستخدم واحذف كل ما بعدها ثم أعد التوليد فعلياً
+                      setMessages((prev) => {
+                        const idx = prev.findIndex((x) => x.id === id);
+                        if (idx < 0) return prev;
+                        return [
+                          ...prev.slice(0, idx),
+                          { ...prev[idx], content: clean },
+                        ];
+                      });
+                      // reload يقرأ الحالة بعد تحديثها — نؤجله نبضة
+                      setTimeout(() => reload(), 0);
                     }
                   : undefined
               }

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تقرير مراجعة شاملة — AI Chat SaaS</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--card2:#334155;--green:#10b981;--amber:#f59e0b;--red:#ef4444;--sky:#0ea5e9;--txt:#f1f5f9;--muted:#94a3b8}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif;background:var(--bg);color:var(--txt);line-height:1.9}
+.wrap{max-width:1080px;margin:auto;padding:24px}
+header.hero{background:linear-gradient(135deg,#064e3b,#0ea5e9);border-radius:20px;padding:36px 28px;margin-bottom:20px}
+header.hero h1{margin:0 0 8px;font-size:28px}header.hero p{margin:4px 0;color:#e2e8f0}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.badge{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);padding:4px 12px;border-radius:999px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:16px 0}
+.card{background:var(--card);border:1px solid #334155;border-radius:16px;padding:18px}
+.card h3{margin:0 0 8px;font-size:16px}.card p,.card li{font-size:13.5px;color:#cbd5e1}
+.score{font-size:42px;font-weight:900;color:var(--green)}.kpi{text-align:center}.kpi small{color:var(--muted)}
+h2.sec{margin:34px 0 12px;font-size:21px;border-right:5px solid var(--green);padding-right:12px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card);border-radius:14px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid #334155;text-align:right;vertical-align:top}
+th{background:#0b1220;color:#fff}tr:last-child td{border-bottom:none}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.ok{background:rgba(16,185,129,.15);color:#6ee7b7;border:1px solid #10b981}
+.warn{background:rgba(245,158,11,.15);color:#fcd34d;border:1px solid var(--amber)}
+.bad{background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid var(--red)}
+.info{background:rgba(14,165,233,.15);color:#7dd3fc;border:1px solid var(--sky)}
+ul.tight li{margin-bottom:6px}code{background:#0b1220;padding:2px 8px;border-radius:6px;font-family:Consolas,monospace;font-size:12.5px;direction:ltr;display:inline-block}
+pre{background:#0b1220;border:1px solid #334155;border-radius:12px;padding:14px;overflow:auto;font-size:12.5px;direction:ltr;text-align:left}
+footer{margin:30px 0;color:var(--muted);font-size:12.5px;text-align:center}
+.road{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.phase{border-radius:14px;padding:16px;background:var(--card);border-top:4px solid var(--green)}
+.phase.p1{border-color:var(--red)}.phase.p2{border-color:var(--amber)}.phase.p3{border-color:var(--sky)}.phase.p4{border-color:#a78bfa}
+@media print{body{background:#fff;color:#000}.card,table{background:#fff;color:#000}header.hero{color:#fff}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+<h1>🤖 تقرير مراجعة شاملة — تطبيق AI Chat</h1>
+<p>مراجعة كود + تجربة استخدام + أمن + أداء + خطة تطوير — مولّد بتاريخ 2 ديسمبر 2026</p>
+<div class="badges">
+<span class="badge">Next.js 14.2.21</span><span class="badge">AI SDK v4 + @ai-sdk/openai v1</span>
+<span class="badge">Tailwind 3</span><span class="badge">LocalStorage-first</span><span class="badge">عربي RTL</span>
+</div>
+</header>
+
+<div class="grid">
+<div class="card kpi"><div class="score">82/100</div><small>التقييم العام — تطبيق قوي وجاهز للاستخدام الشخصي، يحتاج لمسات قبل SaaS</small></div>
+<div class="card kpi"><div class="score" style="color:#7dd3fc">17</div><small>مزوداً جاهزاً (OpenAI / OpenRouter / Groq / Gemini / Ollama / n8n…)</small></div>
+<div class="card kpi"><div class="score" style="color:#fcd34d">9</div><small>ملفات مكونات + 4 مكتبات lib + API مساران (chat / models)</small></div>
+<div class="card kpi"><div class="score" style="color:#6ee7b7">0</div><small>أخطاء TypeScript (tsc سليم) — آخر إصلاح: ids فريدة لـ useChat</small></div>
+</div>
+
+<h2 class="sec">1) ✅ ماذا موجود فعلاً (جرد كامل)</h2>
+<table>
+<tr><th>المجال</th><th>الحالة</th><th>التفاصيل + الدليل</th></tr>
+<tr><td><b>الدردشة الحية</b></td><td><span class="pill ok">موجود وممتاز</span></td><td>Streaming عبر <code>streamText + useChat</code>، زر إيقاف، تمرير ذكي يلتصق بالأسفل فقط عند الحاجة (<code>ChatWindow.tsx / ChatInput.tsx</code>)، دعم Enter/Shift+Enter وتوسّع تلقائي للحقل.</td></tr>
+<tr><td><b>تعدد المزودين</b></td><td><span class="pill ok">موجود</span></td><td>17 preset في <code>SettingsModal.tsx</code> + Base URL حر + System Prompt عربي + Temperature و MaxTokens تُمرر فعلياً لـ API. دعم خاص لـ <code>opencode.ai/zen</code> عبر <code>provider.responses()</code> لموديلات gpt-5/6.</td></tr>
+<tr><td><b>اختبار الربط الحقيقي</b></td><td><span class="pill ok">موجود</span></td><td>زر واحد يجلب <code>GET {baseURL}/models</code> عبر بروكسي <code>/api/models</code> يتجاوز CORS، مع fallback لـ <code>/v1/models</code> ودعم صيغ OpenAI والمصفوفة المباشرة وOllama. عدّاد + فلتر Free + بحث + datalist + تحذير 404.</td></tr>
+<tr><td><b>الأخطاء العربية</b></td><td><span class="pill ok">موجود</span></td><td><code>friendlyError()</code> يترجم 401/403/404/429/5xx لعربية واضحة + زر إعادة المحاولة + لوج بدون مفتاح + حارس SSRF يمنع metadata وuserinfo.</td></tr>
+<tr><td><b>المحادثات</b></td><td><span class="pill ok">موجود</span></td><td>إنشاء/بحث (Ctrl+K)/إعادة تسمية/تثبيت/حذف بتأكيد + عنوان تلقائي من أول رسالة + مجلدات بشرائح فلترة وعدّادات + ترتيب (مثبت ثم الأحدث). طبقة Repository جاهزة للـ DB (<code>lib/storage.ts</code>).</td></tr>
+<tr><td><b>المقارنة</b></td><td><span class="pill ok">موجود (مُصلح)</span></td><td><code>CompareView.tsx</code> عمودان بـ <code>useChat</code> مزدوج — كان يعمل حلقة <code>Maximum update depth</code> بسبب id مشترك، أُصلح بـ <code>id: compare-a/b</code> + <code>useMemo(body)</code>. مؤقت ولا يُحفظ في السجل.</td></tr>
+<tr><td><b>Markdown</b></td><td><span class="pill ok">موجود</span></td><td>جداول GFM + نسخ كتل الكود (مع fallback للجوال) + كشف RTL تلقائي + نسخ/إعادة توليد/تعديل رسالة المستخدم.</td></tr>
+<tr><td><b>التكلفة والتوكنز</b></td><td><span class="pill ok">موجود تقديري</span></td><td><code>lib/tokens.ts</code>: عربية ~2.2 حرف/توكن، أسعار تقريبية لأشهر الموديلات + <code>aria-live</code>. للعرض فقط وليس فوترة.</td></tr>
+<tr><td><b>البرومبتات</b></td><td><span class="pill ok">موجود</span></td><td>4 بطاقات افتراضية + حفظ مخصص ⭐ في LocalStorage (<code>lib/prompts.ts</code>) بزر «حفظ ما في الحقل».</td></tr>
+<tr><td><b>المظهر والوصول</b></td><td><span class="pill ok">جيد</span></td><td>ليلي افتراضي بلا وميض (<code>next-themes</code>) + تباين محسوب + aria-labels + focus trap وEsc في الإعدادات + <code>h1</code> مخفي + اختصارات Ctrl+K وCtrl+Shift+O.</td></tr>
+<tr><td><b>الوكلاء n8n/Flowise</b></td><td><span class="pill info">موجود جزئي</span></td><td>كشف تلقائي للروابط غير القياسية وتحويل الرد JSON/Text لسترينغ وهمي + مهلة 45 ثانية. يعمل لكن بلا Streaming حقيقي.</td></tr>
+</table>
+
+<h2 class="sec">2) ⚠️ ماذا لازم نضيف (فجوات حرجة)</h2>
+<table>
+<tr><th>الأولوية</th><th>النقص</th><th>لماذا مهم + أين</th></tr>
+<tr><td><span class="pill bad">P0 حرج</span></td><td><b>تصدير/استيراد المحادثات</b></td><td>لا يوجد Export (MD/JSON/PDF) ولا استيراد — المستخدم سجين المتصفح. أضف زر تصدير في <code>Sidebar</code> و<code>MessageBubble</code>.</td></tr>
+<tr><td><span class="pill bad">P0 حرج</span></td><td><b>نسخ احتياطي وتحذير الحصة</b></td><td>LocalStorage ~5MB بلا تحذير امتلاء ولا زر «تنزيل نسخة». أي مسح للمتصفح = فقدان كل شيء. أضف <code>storage.estimate()</code> وتنبيه + زر Backup.</td></tr>
+<tr><td><span class="pill bad">P0 حرج</span></td><td><b>إعادة توليد رسالة المستخدم لا تُعيد الإرسال</b></td><td>في <code>ChatWindow onEditUser</code> التعديل يغيّر النص محلياً فقط ولا يستدعي <code>reload()</code> — المستخدم يظن أن الرد تحدّث. إما <code>setMessages + reload</code> أو زر «حفظ وإعادة».</td></tr>
+<tr><td><span class="pill warn">P1 مهم</span></td><td><b>إرفاق ملفات/صور</b></td><td>لا يوجد <code>experimental_attachments</code> — التطبيق نصي فقط بينما كل المنافسين يدعمون صور/PDF. ابدأ بالصور ثم PDF-nano.</td></tr>
+<tr><td><span class="pill warn">P1 مهم</span></td><td><b>إعادة المحاولة لا تعمل للوكلاء أحياناً</b></td><td>زر الخطأ يستدعي <code>reload()</code> وهو ممتاز للستريم، لكن مسار <code>isCustomAgentURL</code> يُرجع Response عادياً — تأكد من اختباره مع n8n حقيقي.</td></tr>
+<tr><td><span class="pill warn">P1 مهم</span></td><td><b>لا يوجد بحث داخل الرسائل المفتوحة</b></td><td>البحث الحالي يفلتر قائمة المحادثات فقط، لا يبرز النتائج داخل <code>ChatWindow</code>. أضف Ctrl+F داخلي بتمييز.</td></tr>
+<tr><td><span class="pill info">P2 لاحقاً</span></td><td><b>مزامنة سحابية / حسابات</b></td><td>متوقع — البنية جاهزة (<code>ApiChatRepository</code> معلّق كمثال). يحتاج Auth.js + Postgres + حماية <code>/api/chat</code> بالجلسة.</td></tr>
+</table>
+
+<h2 class="sec">3) 🔧 ماذا نحسّن (جودة وتجربة)</h2>
+<div class="grid">
+<div class="card"><h3>1. المقارنة تُنسى</h3><p>ردّا المقارنة لا يُحفظان ولا يُصدّران. أضف زر «حفظ الأفضل كمحادثة» وزر نسخ لكل عمود. حالياً <code>MessageBubble</code> في المقارنة بلا زر نسخ للعمود الكامل.</p></div>
+<div class="card"><h3>2. التكلفة تقديرية وقد تضلل</h3><p><code>PRICE_PER_1K</code> يغطي ~8 أنماط فقط ويرجع <code>null</code> للبقية. اربطه بقائمة أسعار تُحدّث أو اعرض «تقدير الإدخال فقط». لا تستخدمه للفوترة أبداً.</p></div>
+<div class="card"><h3>3. أزرار صغيرة على الجوال</h3><p>أزرار التعديل/الحذف <code>13px</code> وتظهر عند hover فقط — على اللمس صعبة. اجعلها دائماً ظاهرة على <code>md:hidden</code> وكبّر منطقة اللمس لـ 36px.</p></div>
+<div class="card"><h3>4. زر Free هش</h3><p>كشف المجانية يعتمد على <code>:free</code> فقط + استثناء واحد. OpenRouter يغيّر التسمية أحياناً. أضف كشف <code>free</code> ككلمة مستقلة + عدّ مجاني/مدفوع.</p></div>
+<div class="card"><h3>5. معالجة الحالات الحدية</h3><p>رسالة فارغة من الوكيل تُرجع 502 بنص مفيد — ممتاز. لكن <code>messages &gt; 100</code> تُرفض بلا تقسيم. أضف تحذير «محادثة طويلة — ابدأ جديدة» عند 80 رسالة.</p></div>
+<div class="card"><h3>6. الأداء</h3><p>لا توجد <code>virtualization</code> للقوائم الطويلة (300 موديل + مئات المحادثات). أضف <code>react-virtuoso</code> لاحقاً فقط إذا تجاوزت القائمة 500 عنصر — حالياً كافٍ.</p></div>
+</div>
+
+<h2 class="sec">4) 🚀 ماذا نطوّر (خارطة SaaS)</h2>
+<div class="road">
+<div class="phase p1"><b>المرحلة 5 — موثوقية (أسبوع)</b><ul class="tight"><li>تصدير MD/JSON + استيراد</li><li>تحذير امتلاء LocalStorage + زر نسخة احتياطية</li><li>إصلاح تعديل رسالة المستخدم (حفظ + إعادة توليد)</li><li>اختبار n8n حقيقي + توثيق فيديو قصير</li></ul></div>
+<div class="phase p2"><b>المرحلة 6 — قوة (أسبوعان)</b><ul class="tight"><li>إرفاق صور (multimodal) ثم PDF</li><li>بحث داخل المحادثة + تمييز نتائج</li><li>حفظ نتيجة المقارنة + تقييم 👍👎</li><li>اختصار `/` للأوامر + تاريخ الأسعار</li></ul></div>
+<div class="phase p3"><b>المرحلة 7 — سحابة (شهر)</b><ul class="tight"><li>Auth.js (Google/GitHub) + Postgres (Neon/Supabase)</li><li>تفعيل <code>ApiChatRepository</code> + حدّ كوتا لكل خطة</li><li>Stripe + صفحة أسعار + لوحة استخدام</li><li>مشاركة محادثة برابط عام</li></ul></div>
+<div class="phase p4"><b>المرحلة 8 — تميّز</b><ul class="tight"><li>وكلاء متعددون لكل مستخدم + RAG بملفاته</li><li>مكتبة برومبتات جماعية + متجر قوالب</li><li>PWA + وضع أوفلاين للقراءة</li><li>تطبيق جوال (Capacitor) من نفس الكود</li></ul></div>
+</div>
+
+<h2 class="sec">5) 🛡️ الأمن والخصوصية — تدقيق سريع</h2>
+<table>
+<tr><th>البند</th><th>الحالة</th><th>ملاحظة</th></tr>
+<tr><td>تسريب المفتاح</td><td><span class="pill ok">سليم</span></td><td>المفتاح في LocalStorage ويُرسل عبر Backend فقط، واللوجات تتجنبه صراحة. لا يُطبع أبداً في console.</td></tr>
+<tr><td>SSRF</td><td><span class="pill ok">جيد</span></td><td>حارس ميتاداتا + userinfo + ترميز خادع في <code>/api/chat</code>. يُنصح بإضافة allowlist للدومينات + حدّ طول 500 موجود ✅ + rate-limit (غير موجود — أضفه بـ Upstash).</td></tr>
+<tr><td>XSS عبر Markdown</td><td><span class="pill ok">سليم</span></td><td><code>react-markdown</code> لا يحقن HTML خام افتراضياً. لا تضف <code>rehype-raw</code> أبداً.</td></tr>
+<tr><td>CSP / Headers</td><td><span class="pill warn">ناقص</span></td><td>لا توجد <code>Content-Security-Policy</code> ولا <code>X-Frame-Options</code>. أضفها في <code>next.config.mjs</code>.</td></tr>
+<tr><td>التحقق من المدخلات</td><td><span class="pill ok">جيد</span></td><td>تقليم + حدود طول (model 200، system 4000، tokens ≤16000، رسائل ≤100). أضف حدّ حجم body الإجمالي (مثلاً 200KB).</td></tr>
+</table>
+
+<h2 class="sec">6) 📋 قائمة تحقق قبل النشر العام</h2>
+<table>
+<tr><th>✔</th><th>المهمة</th><th>الملف</th></tr>
+<tr><td>☐</td><td>إضافة CSP headers + <code>X-Content-Type-Options: nosniff</code></td><td><code>next.config.mjs</code></td></tr>
+<tr><td>☐</td><td>إصلاح تعديل المستخدم ليعيد التوليد فعلياً</td><td><code>ChatWindow.tsx onEditUser</code></td></tr>
+<tr><td>☐</td><td>زر تصدير محادثة (MD) + زر نسخة احتياطية كاملة (JSON)</td><td><code>Sidebar.tsx</code></td></tr>
+<tr><td>☐</td><td>تحذير امتلاء التخزين عند 80%</td><td><code>lib/storage.ts</code></td></tr>
+<tr><td>☐</td><td>صفحة <code>/share/[id]</code> للقراءة فقط (لاحقاً)</td><td>جديد</td></tr>
+<tr><td>☐</td><td>اختبار <code>npm run build</code> + تجربة <code>localhost:3002</code> على نهاري/ليلي/جوال</td><td>يدوي</td></tr>
+</table>
+
+<pre>// أوامر مفيدة الآن
+npm run dev        # http://localhost:3002 (3000 مشغول عندك)
+npx tsc --noEmit   # يجب أن يرجع EXIT:0
+npm run build      # فحص الإنتاج قبل أي نشر</pre>
+
+<footer>أُنشئ تلقائياً من مراجعة الكود المصدري الكامل — راجع <code>git log --oneline</code> لسجل المراحل الأربع + الميزات الأربع + إصلاح المقارنة.</footer>
+</div>
+</body>
+</html>

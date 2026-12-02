@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Pin, PinOff, Plus, Search, Settings, Sun, Moon, Trash2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Conversation } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { exportAllConversations, getConversationsUsage, importConversations } from "@/lib/storage";
 
 interface Props {
   open: boolean;
@@ -39,6 +40,9 @@ export default function Sidebar({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [folderFilter, setFolderFilter] = useState<string>("all");
+  const [usage, setUsage] = useState({ bytes: 0, percent: 0 });
+  const [quotaFull, setQuotaFull] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const folders = useMemo(() => {
     const set = new Map<string, number>();
@@ -51,7 +55,11 @@ export default function Sidebar({
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    setUsage(getConversationsUsage());
+    const onQuota = () => setQuotaFull(true);
+    window.addEventListener("ai-chat:quota-exceeded", onQuota);
+    return () => window.removeEventListener("ai-chat:quota-exceeded", onQuota);
+  }, [conversations.length]);
 
   const isDark = mounted ? theme === "dark" : true;
 
@@ -258,6 +266,68 @@ export default function Sidebar({
                 ))}
               </div>
 
+              {/* النسخ الاحتياطي + التخزين */}
+              <div className="px-2 pb-1 space-y-1">
+                {(usage.percent > 80 || quotaFull) && (
+                  <p className="text-[11px] leading-5 rounded-lg px-2.5 py-2 border bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300" role="alert">
+                    {quotaFull
+                      ? "التخزين ممتلئ — احذف محادثات قديمة أو نزّل نسخة احتياطية."
+                      : `التخزين يقترب من الامتلاء (${Math.round(usage.percent)}%) — نزّل نسخة احتياطية.`}
+                  </p>
+                )}
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => {
+                      const blob = new Blob([exportAllConversations()], { type: "application/json;charset=utf-8" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `ai-chat-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                      a.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    }}
+                    title="تنزيل كل المحادثات كملف JSON"
+                    aria-label="تنزيل نسخة احتياطية"
+                    className="flex-1 text-[11px] px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/5"
+                  >
+                    💾 نسخة احتياطية
+                  </button>
+                  <button
+                    onClick={() => fileRef.current?.click()}
+                    title="استيراد نسخة احتياطية JSON"
+                    aria-label="استيراد نسخة احتياطية"
+                    className="flex-1 text-[11px] px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/5"
+                  >
+                    📥 استيراد
+                  </button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    aria-label="اختر ملف النسخة الاحتياطية"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const r = new FileReader();
+                      r.onload = () => {
+                        try {
+                          const n = importConversations(String(r.result ?? "[]"));
+                          alert(`تم استيراد ${n} محادثة — حدّث الصفحة لرؤيتها.`);
+                          setUsage(getConversationsUsage());
+                        } catch {
+                          alert("ملف غير صالح — تعذر الاستيراد.");
+                        }
+                      };
+                      r.readAsText(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+                <p className="text-[10px] text-zinc-500 dark:text-zinc-500 px-1">
+                  التخزين محلي: {(usage.bytes / 1024).toFixed(0)}KB من ~5MB ({Math.round(usage.percent)}%)
+                </p>
+              </div>
               {/* الأسفل: الثيم + الإعدادات */}
               <div className="p-2 border-t border-zinc-200 dark:border-white/10 space-y-1">
                 <button
