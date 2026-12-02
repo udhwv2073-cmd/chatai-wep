@@ -7,6 +7,7 @@ import MessageBubble from "./MessageBubble";
 import ChatInput from "./ChatInput";
 import { AgentSettings } from "@/lib/types";
 import { ChatMessage } from "@/lib/types";
+import { estimateTokens } from "@/lib/tokens";
 
 interface Props {
   conversationId: string | null;
@@ -205,7 +206,15 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
 
       {/* الإدخال */}
       <div className="p-4 pt-1">
-        <ChatInput value={input} onChange={setInput} onSend={send} onStop={stop} isLoading={isLoading} />
+        <ChatInput
+          value={input}
+          onChange={setInput}
+          onSend={send}
+          onStop={stop}
+          isLoading={isLoading}
+          model={settings.model}
+          systemTokens={estimateTokens(settings.systemPrompt ?? "")}
+        />
       </div>
     </div>
   );

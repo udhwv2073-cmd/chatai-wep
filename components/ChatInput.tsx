@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { ArrowUp, Square } from "lucide-react";
+import { estimateCostUSD, estimateTokens, formatCost } from "@/lib/tokens";
 
 interface Props {
   value: string;
@@ -9,9 +10,14 @@ interface Props {
   onSend: () => void;
   onStop: () => void;
   isLoading: boolean;
+  model?: string;
+  systemTokens?: number;
 }
 
-export default function ChatInput({ value, onChange, onSend, onStop, isLoading }: Props) {
+export default function ChatInput({ value, onChange, onSend, onStop, isLoading, model, systemTokens }: Props) {
+  const inputTokens = estimateTokens(value);
+  const totalTokens = inputTokens + (systemTokens ?? 0);
+  const cost = model ? estimateCostUSD(totalTokens, model) : null;
   const ref = useRef<HTMLTextAreaElement>(null);
 
   // تمدد تلقائي مع النص
@@ -64,9 +70,20 @@ export default function ChatInput({ value, onChange, onSend, onStop, isLoading }
           </button>
         )}
       </div>
-      <p className="text-center text-[11px] text-zinc-600 dark:text-zinc-400 mt-2">
-        قد يرتكب الذكاء الاصطناعي أخطاء — تحقق من المعلومات المهمة.
-      </p>
+      <div className="flex items-center justify-between mt-2 gap-2">
+        <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+          قد يرتكب الذكاء الاصطناعي أخطاء — تحقق من المعلومات المهمة.
+        </p>
+        {model ? (
+          <p
+            className="text-[11px] text-zinc-600 dark:text-zinc-400 shrink-0"
+            aria-live="polite"
+            title="تقدير تقريبي — العربية ~2.2 حرف/توكن"
+          >
+            ~{totalTokens} توكن • {formatCost(cost)}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
