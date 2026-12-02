@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useChat } from "ai/react";
 import { Send, Square } from "lucide-react";
 import MessageBubble from "./MessageBubble";
@@ -15,28 +15,40 @@ export default function CompareView({ settings }: Props) {
   const [modelB, setModelB] = useState(settings.model);
   const [prompt, setPrompt] = useState("");
 
-  const chatA = useChat({
-    api: "/api/chat",
-    body: {
+  const bodyA = useMemo(
+    () => ({
       baseURL: settings.baseURL,
       apiKey: settings.apiKey,
       model: modelA.trim() || settings.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
-    },
-  });
+    }),
+    [settings.baseURL, settings.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelA]
+  );
 
-  const chatB = useChat({
-    api: "/api/chat",
-    body: {
+  const bodyB = useMemo(
+    () => ({
       baseURL: settings.baseURL,
       apiKey: settings.apiKey,
       model: modelB.trim() || settings.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
-    },
+    }),
+    [settings.baseURL, settings.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelB]
+  );
+
+  const chatA = useChat({
+    id: "compare-a",
+    api: "/api/chat",
+    body: bodyA,
+  });
+
+  const chatB = useChat({
+    id: "compare-b",
+    api: "/api/chat",
+    body: bodyB,
   });
 
   const loading = chatA.isLoading || chatB.isLoading;

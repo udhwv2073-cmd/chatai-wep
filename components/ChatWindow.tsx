@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "ai/react";
 import { Sparkles, Square, AlertTriangle, RotateCcw } from "lucide-react";
 import MessageBubble from "./MessageBubble";
@@ -36,16 +36,22 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     setCustomPrompts(loadPrompts());
   }, []);
 
-  const { messages, input, setInput, handleSubmit, isLoading, stop, setMessages, error, reload } = useChat({
-    api: "/api/chat",
-    body: {
+  const body = useMemo(
+    () => ({
       baseURL: settings.baseURL,
       apiKey: settings.apiKey,
       model: settings.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
-    },
+    }),
+    [settings.baseURL, settings.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
+  );
+
+  const { messages, input, setInput, handleSubmit, isLoading, stop, setMessages, error, reload } = useChat({
+    id: conversationId ?? "default",
+    api: "/api/chat",
+    body,
   });
 
   // مرجع مستقر لدالة الإيقاف لمنع تسرب ستريم محادثة قديمة إلى الجديدة
