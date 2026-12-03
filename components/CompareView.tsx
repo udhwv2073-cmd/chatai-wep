@@ -5,6 +5,7 @@ import { useChat } from "ai/react";
 import { Send, Square } from "lucide-react";
 import MessageBubble from "./MessageBubble";
 import { AgentSettings } from "@/lib/types";
+import { getActiveConnection } from "@/lib/providers";
 
 interface Props {
   settings: AgentSettings;
@@ -12,32 +13,33 @@ interface Props {
 }
 
 export default function CompareView({ settings, onSave }: Props) {
+  const conn = getActiveConnection(settings);
   const [modelA, setModelA] = useState(settings.model);
   const [modelB, setModelB] = useState(settings.model);
   const [prompt, setPrompt] = useState("");
 
   const bodyA = useMemo(
     () => ({
-      baseURL: settings.baseURL,
-      apiKey: settings.apiKey,
+      baseURL: conn.baseURL,
+      apiKey: conn.apiKey,
       model: modelA.trim() || settings.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
     }),
-    [settings.baseURL, settings.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelA]
+    [conn.baseURL, conn.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelA]
   );
 
   const bodyB = useMemo(
     () => ({
-      baseURL: settings.baseURL,
-      apiKey: settings.apiKey,
+      baseURL: conn.baseURL,
+      apiKey: conn.apiKey,
       model: modelB.trim() || settings.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
     }),
-    [settings.baseURL, settings.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelB]
+    [conn.baseURL, conn.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelB]
   );
 
   const chatA = useChat({

@@ -8,6 +8,7 @@ import ChatInput from "./ChatInput";
 import CompareView from "./CompareView";
 import { AgentSettings } from "@/lib/types";
 import { ChatMessage, MessageAttachment } from "@/lib/types";
+import { getActiveConnection } from "@/lib/providers";
 import { estimateTokens } from "@/lib/tokens";
 import { addPrompt, loadPrompts, removePrompt, type CustomPrompt } from "@/lib/prompts";
 import { compressImage, readTextFile, isTextFile, MAX_ATTACHMENTS } from "@/lib/images";
@@ -94,16 +95,18 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     setCustomPrompts(loadPrompts());
   }, []);
 
+  const conn = getActiveConnection(settings);
+
   const body = useMemo(
     () => ({
-      baseURL: settings.baseURL,
-      apiKey: settings.apiKey,
-      model: settings.model,
+      baseURL: conn.baseURL,
+      apiKey: conn.apiKey,
+      model: conn.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
     }),
-    [settings.baseURL, settings.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
+    [conn.baseURL, conn.apiKey, conn.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
   );
 
   // عنوان تلقائي قصير (3–6 كلمات) بطلب منفصل خفيف إلى نفس الموديل بعد أول رد.
@@ -117,9 +120,9 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            baseURL: settings.baseURL,
-            apiKey: settings.apiKey,
-            model: settings.model,
+            baseURL: conn.baseURL,
+            apiKey: conn.apiKey,
+            model: conn.model,
             maxTokens: 30,
             messages: [
               {
@@ -152,7 +155,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         // يبقى العنوان الاحتياطي — لا نفعل شيئاً
       }
     },
-    [settings.baseURL, settings.apiKey, settings.model]
+    [conn.baseURL, conn.apiKey, conn.model]
   );
 
   const { messages, input, setInput, append, isLoading, stop, setMessages, error, reload } = useChat({
@@ -192,7 +195,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     if (!error) return;
     console.error("[chat] request failed:", {
       model: settingsRef.current.model,
-      baseURL: settingsRef.current.baseURL,
+      baseURL: getActiveConnection(settingsRef.current).baseURL,
       message: (error.message || "حدث خطأ من المزود.").slice(0, 500),
     });
   }, [error]);
@@ -674,7 +677,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           onSend={send}
           onStop={stop}
           isLoading={isLoading}
-          model={settings.model}
+          model={conn.model}
           systemTokens={estimateTokens(settings.systemPrompt ?? "")}
           conversationTokens={conversationTokens}
           attachments={attachments}

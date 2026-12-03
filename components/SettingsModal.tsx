@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X, KeyRound, Link2, Bot, SlidersHorizontal, PlugZap, CheckCircle2, XCircle, Loader2, Gift, Search, ListFilter, Sun, Moon, Monitor } from "lucide-react";
 import { useTheme } from "next-themes";
-import { AgentSettings, SYSTEM_TEMPLATES } from "@/lib/types";
+import { AgentSettings, ProviderConfig, SYSTEM_TEMPLATES } from "@/lib/types";
+import { PRESETS } from "@/lib/providers";
 
 interface Props {
   open: boolean;
@@ -11,26 +12,6 @@ interface Props {
   onClose: () => void;
   onSave: (s: AgentSettings) => void;
 }
-
-const PRESETS: { label: string; baseURL: string; model: string }[] = [
-  { label: "OpenAI", baseURL: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-  { label: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
-  { label: "DeepSeek", baseURL: "https://api.deepseek.com/v1", model: "deepseek-chat" },
-  { label: "Groq", baseURL: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
-  { label: "Gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", model: "gemini-2.0-flash" },
-  { label: "Mistral", baseURL: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
-  { label: "Together AI", baseURL: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
-  { label: "xAI Grok", baseURL: "https://api.x.ai/v1", model: "grok-beta" },
-  { label: "Perplexity", baseURL: "https://api.perplexity.ai", model: "llama-3.1-sonar-small-128k-online" },
-  { label: "Fireworks", baseURL: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p1-70b-instruct" },
-  { label: "Cohere", baseURL: "https://api.cohere.ai/compatibility/v1", model: "command-r-plus" },
-  { label: "OpenCode Zen", baseURL: "https://opencode.ai/zen/v1", model: "glm-5.1" },
-  { label: "OpenCode Go", baseURL: "https://opencode.ai/zen/go/v1", model: "glm-5.1" },
-  { label: "Ollama (محلي)", baseURL: "http://localhost:11434/v1", model: "llama3.1" },
-  { label: "LM Studio (محلي)", baseURL: "http://localhost:1234/v1", model: "local-model" },
-  { label: "LiteLLM", baseURL: "http://localhost:4000/v1", model: "gpt-4o-mini" },
-  { label: "n8n / Flowise", baseURL: "https://your-agent-url/api/v1", model: "agent" },
-];
 
 type Tab = "provider" | "model" | "appearance" | "advanced";
 
@@ -64,6 +45,15 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
   const [showFreeOnly, setShowFreeOnly] = useState(false);
   const [search, setSearch] = useState("");
   const { theme, setTheme } = useTheme();
+
+  const activeCfg: ProviderConfig =
+    form.providers[form.activeProviderId] ?? { apiKey: "", baseURL: "", status: "untested", models: [] };
+  const patchActive = (patch: Partial<ProviderConfig>) =>
+    setForm((f) => {
+      const cur: ProviderConfig =
+        f.providers[f.activeProviderId] ?? { apiKey: "", baseURL: "", status: "untested", models: [] };
+      return { ...f, providers: { ...f.providers, [f.activeProviderId]: { ...cur, ...patch } } };
+    });
 
   useEffect(() => {
     if (open) {
@@ -115,7 +105,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
   }, [open, onClose]);
 
   const handleBaseURLChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setForm((f) => ({ ...f, baseURL: e.target.value }));
+    patchActive({ baseURL: e.target.value });
     setModels([]);
     setTestOk(null);
     setTestMsg("");
@@ -123,13 +113,13 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
   };
 
   const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setForm((f) => ({ ...f, apiKey: e.target.value }));
+    patchActive({ apiKey: e.target.value });
     setTestOk(null);
     setTestMsg("");
   };
 
   const set =
-    (k: keyof AgentSettings) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    (k: "systemPrompt") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const testConnection = async () => {
@@ -141,7 +131,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
       const res = await fetch("/api/models", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseURL: form.baseURL, apiKey: form.apiKey }),
+        body: JSON.stringify({ baseURL: activeCfg.baseURL, apiKey: activeCfg.apiKey }),
       });
       const data = await res.json();
       if (data?.ok) {
@@ -177,7 +167,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
   if (!open) return null;
 
   const norm = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
-  const activePreset = PRESETS.find((p) => norm(p.baseURL) === norm(form.baseURL))?.label;
+  const activePreset = PRESETS.find((p) => norm(p.baseURL) === norm(activeCfg.baseURL))?.id;
   const modelNotInList = models.length > 0 && form.model.trim() !== "" && !models.includes(form.model.trim());
 
   return (
@@ -233,12 +223,13 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                 <p className="text-[13px] font-semibold mb-2">اختر المزود</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto p-0.5">
                   {PRESETS.map((p) => {
-                    const active = activePreset === p.label;
+                    const active = activePreset === p.id;
                     return (
                       <button
-                        key={p.label}
+                        key={p.id}
                         onClick={() => {
-                          setForm((f) => ({ ...f, baseURL: p.baseURL, model: p.model }));
+                          patchActive({ baseURL: p.baseURL });
+                          setForm((f) => ({ ...f, activeProviderId: p.id, model: p.defaultModel }));
                           setModels([]);
                           setTestOk(null);
                           setTestMsg("");
@@ -265,7 +256,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                     <Link2 size={14} className="text-zinc-500 dark:text-zinc-400" /> Base URL
                   </span>
                   <input
-                    value={form.baseURL}
+                    value={activeCfg.baseURL}
                     onChange={handleBaseURLChange}
                     placeholder="https://api.openai.com/v1"
                     dir="ltr"
@@ -278,7 +269,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                   </span>
                   <input
                     type="password"
-                    value={form.apiKey}
+                    value={activeCfg.apiKey}
                     onChange={handleApiKeyChange}
                     placeholder="sk-..."
                     dir="ltr"
@@ -291,7 +282,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                 </label>
                 <button
                   onClick={testConnection}
-                  disabled={testing || !form.baseURL.trim()}
+                  disabled={testing || !activeCfg.baseURL.trim()}
                   className="w-full flex items-center justify-center gap-1.5 text-sm font-semibold px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50"
                 >
                   {testing ? <Loader2 size={15} className="animate-spin" /> : <PlugZap size={15} />}
@@ -387,7 +378,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                 <label className="block">
                   <input
                     value={form.model}
-                    onChange={set("model")}
+                    onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
                     placeholder="اختر من القائمة أعلاه أو اكتب اسم الموديل"
                     dir="ltr"
                     list="provider-models-list"

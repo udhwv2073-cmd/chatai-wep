@@ -29,10 +29,23 @@ export interface Conversation {
   folder?: string;
 }
 
-export interface AgentSettings {
-  baseURL: string;
+/** إعدادات مزود واحد — كل مزود يحتفظ بمفتاحه وقائمة موديلاته */
+export interface ProviderConfig {
   apiKey: string;
+  /** يُنسخ من قائمة المزودين، ويُعدَّل فقط في المزود المخصص */
+  baseURL: string;
+  status: "connected" | "error" | "untested";
+  models: string[];
+  modelsFetchedAt?: number;
+  lastError?: string;
+}
+
+export interface AgentSettings {
+  providers: Record<string, ProviderConfig>;
+  activeProviderId: string;
   model: string;
+  /** آخر 5 اختيارات (مزود + موديل) */
+  recentModels: { providerId: string; model: string }[];
   systemPrompt: string;
   temperature?: number;
   maxTokens?: number;
@@ -61,13 +74,18 @@ export const SYSTEM_TEMPLATES: { label: string; prompt: string }[] = [
 ];
 
 export const DEFAULT_SETTINGS: AgentSettings = {
-  // القيمة الافتراضية لـ OpenAI. يمكنك وضع أي رابط متوافق مع OpenAI API:
-  // OpenRouter → https://openrouter.ai/api/v1
-  // Ollama → http://localhost:11434/v1
-  // n8n / Flowise / LiteLLM → رابط الـ Chat Endpoint المتوافق مع /chat/completions
-  baseURL: "https://api.openai.com/v1",
-  apiKey: "",
+  // مزود واحد جاهز (OpenAI) بمفتاح فارغ — يُضاف غيره من الإعدادات ← المزودون
+  providers: {
+    openai: {
+      apiKey: "",
+      baseURL: "https://api.openai.com/v1",
+      status: "untested",
+      models: [],
+    },
+  },
+  activeProviderId: "openai",
   model: "gpt-4o-mini",
+  recentModels: [],
   systemPrompt: DEFAULT_SYSTEM_PROMPT,
   temperature: 0.7,
   maxTokens: 2000,
