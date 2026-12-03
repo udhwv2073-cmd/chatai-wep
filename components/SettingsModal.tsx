@@ -21,6 +21,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import ModelPicker from "./ModelPicker";
 import { AgentSettings, ProviderConfig, SYSTEM_TEMPLATES } from "@/lib/types";
 import { CUSTOM_PROVIDER_ID, getPreset, isFreeModel, PRESETS, providerLabel } from "@/lib/providers";
 
@@ -163,7 +164,13 @@ export default function SettingsModal({ open, initial, initialTab, onClose, onSa
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ baseURL, apiKey }),
       });
-      const data = (await res.json()) as { ok?: boolean; models?: string[]; count?: number; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        models?: string[];
+        count?: number;
+        error?: string;
+        pricing?: Record<string, { prompt: number; completion: number }>;
+      };
       const list = Array.isArray(data?.models) ? data.models : [];
 
       if (data?.ok) {
@@ -186,7 +193,14 @@ export default function SettingsModal({ open, initial, initialTab, onClose, onSa
           model: nextModel,
           providers: {
             ...form.providers,
-            [id]: { apiKey, baseURL, status: "connected", models: list, modelsFetchedAt: Date.now() },
+            [id]: {
+              apiKey,
+              baseURL,
+              status: "connected",
+              models: list,
+              modelsFetchedAt: Date.now(),
+              ...(data.pricing && Object.keys(data.pricing).length ? { pricing: data.pricing } : {}),
+            },
           },
         };
         persist(next);
@@ -241,14 +255,27 @@ export default function SettingsModal({ open, initial, initialTab, onClose, onSa
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ baseURL: cfg.baseURL, apiKey: cfg.apiKey }),
       });
-      const data = (await res.json()) as { ok?: boolean; models?: string[]; count?: number; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        models?: string[];
+        count?: number;
+        error?: string;
+        pricing?: Record<string, { prompt: number; completion: number }>;
+      };
       const list = Array.isArray(data?.models) ? data.models : [];
       if (data?.ok) {
         persist({
           ...form,
           providers: {
             ...form.providers,
-            [id]: { ...cfg, status: "connected", models: list, modelsFetchedAt: Date.now(), lastError: undefined },
+            [id]: {
+              ...cfg,
+              status: "connected",
+              models: list,
+              modelsFetchedAt: Date.now(),
+              lastError: undefined,
+              ...(data.pricing && Object.keys(data.pricing).length ? { pricing: data.pricing } : { pricing: undefined }),
+            },
           },
         });
         setCardMsg((m) => ({ ...m, [id]: { ok: true, text: `تم التحديث — ${data.count ?? list.length} موديل متاح` } }));
@@ -596,6 +623,52 @@ export default function SettingsModal({ open, initial, initialTab, onClose, onSa
 
           {tab === "advanced" && (
             <section className="space-y-4">
+              <div className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 space-y-2">
+                <p className="text-[13px] font-semibold">السلسلة الاحتياطية التلقائية</p>
+                <p className="text-[11px] leading-5 text-zinc-600 dark:text-zinc-400">عند 429 أو 402 أو 408 أو 5xx أو خطأ شبكة قبل بدء البث، يعاد نفس الطلب بالموديل التالي. لا إعادة على 400/401/404 ولا بعد بدء البث.</p>
+                {(form.fallbackChain ?? []).length === 0 && (
+                  <p className="text-[12px] text-zinc-500">لا توجد بدائل.</p>
+                )}
+                {(form.fallbackChain ?? []).map((e, i) => (
+                  <div key={e.providerId + "::" + e.model + "::" + i} className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono tabular-nums text-zinc-500" dir="ltr">{i + 1}</span>
+                    <div className="flex-1 min-w-0">
+                      <ModelPicker settings={form} providerId={e.providerId} model={e.model} onAddProvider={() => setTab("providers")} onSettingsChange={(n) => persist(n)} onSelect={(pid, m) => { const c = [...(form.fallbackChain ?? [])]; c[i] = { providerId: pid, model: m }; persist({ ...form, fallbackChain: c }); }} />
+                    </div>
+                    <button onClick={() => persist({ ...form, fallbackChain: (form.fallbackChain ?? []).filter((_, j) => j !== i) })} aria-label="إزالة البديل" className="shrink-0 p-2 rounded-lg border border-zinc-300 dark:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/10" title="إزالة">
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+                {(form.fallbackChain ?? []).length < 4 && (
+                  <div className="pt-1">
+                    <p className="text-[11px] text-zinc-500 mb-1.5">إضافة بديل بالترتيب:</p>
+                    <ModelPicker settings={form} providerId={form.activeProviderId} model={form.model} onAddProvider={() => setTab("providers")} onSettingsChange={(n) => persist(n)} onSelect={(pid, m) => { const cur = form.fallbackChain ?? []; if (cur.length >= 4) return; if (cur.some((x) => x.providerId === pid && x.model === m)) return; persist({ ...form, fallbackChain: [...cur, { providerId: pid, model: m }] }); }} />
+                  </div>
+                )}
+              </div>
+              <div className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold">اختيار الموديل تلقائيا (سريع/قوي)</span>
+                  <button role="switch" aria-checked={!!form.autoRouter?.enabled} aria-label="تفعيل اختيار الموديل تلقائيا" onClick={() => persist({ ...form, autoRouter: { fast: form.autoRouter?.fast ?? { providerId: form.activeProviderId, model: form.model }, strong: form.autoRouter?.strong ?? { providerId: form.activeProviderId, model: form.model }, enabled: !form.autoRouter?.enabled } })} className={"relative w-10 h-6 rounded-full transition " + (form.autoRouter?.enabled ? "bg-emerald-600" : "bg-zinc-300 dark:bg-white/20")}>
+                    <span className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow" style={form.autoRouter?.enabled ? { insetInlineEnd: 2 } : { insetInlineStart: 2 }} />
+                  </button>
+                </div>
+                <p className="text-[11px] leading-5 text-zinc-600 dark:text-zinc-400">تصنيف محلي: كود أو +600 حرف أو مرفقات أو كلمات (حلل، قارن، خطة) يعني سؤالا قويا.</p>
+                {form.autoRouter?.enabled && (
+                  <div className="space-y-2">
+                    <div>
+                      <p className="text-[12px] font-medium mb-1">السريع / المجاني</p>
+                      <ModelPicker settings={form} providerId={form.autoRouter?.fast?.providerId ?? form.activeProviderId} model={form.autoRouter?.fast?.model ?? form.model} onAddProvider={() => setTab("providers")} onSettingsChange={(n) => persist(n)} onSelect={(pid, m) => persist({ ...form, autoRouter: { enabled: true, fast: { providerId: pid, model: m }, strong: form.autoRouter?.strong ?? { providerId: pid, model: m } } })} />
+                    </div>
+                    <div>
+                      <p className="text-[12px] font-medium mb-1">القوي</p>
+                      <ModelPicker settings={form} providerId={form.autoRouter?.strong?.providerId ?? form.activeProviderId} model={form.autoRouter?.strong?.model ?? form.model} onAddProvider={() => setTab("providers")} onSettingsChange={(n) => persist(n)} onSelect={(pid, m) => persist({ ...form, autoRouter: { enabled: true, fast: form.autoRouter?.fast ?? { providerId: pid, model: m }, strong: { providerId: pid, model: m } } })} />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <p className="text-[13px] font-semibold mb-2">قوالب System Prompt</p>
                 <div className="flex flex-wrap gap-2">

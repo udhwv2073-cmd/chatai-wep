@@ -100,22 +100,46 @@ export async function POST(req: Request) {
     }
 
     const data = await res.json();
-    // الصيغة المعتادة: { data: [{ id, ... }] } — ندعم أيضاً المصفوفة المباشرة أو صيغة Ollama { models: [{ name }] }
+    // الصيغة المعتادة: { data: [{ id, pricing?: {prompt, completion} }] } — ندعم أيضاً المصفوفة المباشرة أو صيغة Ollama { models: [{ name }] }
     let ids: string[] = [];
+    const pricing: Record<string, { prompt: number; completion: number }> = {};
     const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+    // OpenRouter يعيد pricing كنص لكل توكن (مثل "0.00000015") — نحوّله لسعر لكل مليون توكن
+    const toPerMillion = (v: unknown): number | null => {
+      const n = typeof v === "string" ? parseFloat(v) : typeof v === "number" ? v : NaN;
+      if (!Number.isFinite(n) || n < 0) return null;
+      // قيم OpenRouter لكل توكن صغيرة جداً (<0.01) — نضربها بمليون لتوحيد الوحدة
+      return n < 0.01 ? n * 1_000_000 : n;
+    };
+    const collectPricing = (m: { id?: string; name?: string; pricing?: { prompt?: unknown; completion?: unknown } }) => {
+      const id = m?.id ?? m?.name;
+      if (!isStr(id) || !m?.pricing) return;
+      const pp = toPerMillion(m.pricing.prompt);
+      const cp = toPerMillion(m.pricing.completion);
+      if (pp !== null && cp !== null) pricing[id] = { prompt: pp, completion: cp };
+    };
     if (Array.isArray(data?.data)) {
       ids = data.data.map((m: { id?: string }) => m?.id).filter(isStr);
+      for (const m of data.data) collectPricing(m);
     } else if (Array.isArray(data)) {
       ids = data.map((m: { id?: string; name?: string }) => m?.id ?? m?.name).filter(isStr);
+      for (const m of data) collectPricing(m);
     } else if (Array.isArray(data?.models)) {
       ids = data.models
         .map((m: { id?: string; name?: string }) => m?.id ?? m?.name)
         .filter(isStr);
+      for (const m of data.models) collectPricing(m);
     }
 
     ids = Array.from(new Set(ids)).sort((a, b) => a.localeCompare(b));
 
-    return Response.json({ ok: true, baseURL, count: ids.length, models: ids });
+    return Response.json({
+      ok: true,
+      baseURL,
+      count: ids.length,
+      models: ids,
+      ...(Object.keys(pricing).length ? { pricing } : {}),
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unknown error";
     const isLocal = /localhost|127\.0\.0\.1|192\.168\.|\.local/i.test(rawBaseURL);

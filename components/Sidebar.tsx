@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Pin, PinOff, Plus, Search, Settings, Sun, Moon, Trash2 } from "lucide-react";
+import { BarChart3, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Pin, PinOff, Plus, Search, Settings, Sun, Moon, Trash2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Conversation } from "@/lib/types";
 import { cn } from "@/lib/utils";

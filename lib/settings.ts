@@ -93,6 +93,15 @@ function sanitize(parsed: Partial<AgentSettings>): AgentSettings {
   const providers: Record<string, ProviderConfig> = {};
   for (const [id, c] of Object.entries(parsed.providers ?? {})) {
     if (!c || typeof c !== "object") continue;
+    const pricing: ProviderConfig["pricing"] = {};
+    if (c.pricing && typeof c.pricing === "object") {
+      for (const [m, p] of Object.entries(c.pricing as Record<string, unknown>)) {
+        const o = p as { prompt?: unknown; completion?: unknown } | null;
+        if (o && Number.isFinite(o.prompt as number) && Number.isFinite(o.completion as number)) {
+          pricing[m] = { prompt: Number(o.prompt), completion: Number(o.completion) };
+        }
+      }
+    }
     providers[id] = {
       apiKey: typeof c.apiKey === "string" ? c.apiKey : "",
       baseURL: typeof c.baseURL === "string" ? c.baseURL : getPreset(id)?.baseURL ?? "",
@@ -100,6 +109,7 @@ function sanitize(parsed: Partial<AgentSettings>): AgentSettings {
       models: Array.isArray(c.models) ? c.models.filter((m): m is string => typeof m === "string") : [],
       modelsFetchedAt: typeof c.modelsFetchedAt === "number" ? c.modelsFetchedAt : undefined,
       lastError: typeof c.lastError === "string" ? c.lastError : undefined,
+      ...(Object.keys(pricing).length ? { pricing } : {}),
     };
   }
   if (Object.keys(providers).length === 0) return base;
@@ -109,6 +119,22 @@ function sanitize(parsed: Partial<AgentSettings>): AgentSettings {
 
   const systemPrompt =
     !parsed.systemPrompt || parsed.systemPrompt === LEGACY_EN_SYSTEM ? DEFAULT_SYSTEM_PROMPT : parsed.systemPrompt;
+
+  const fb = Array.isArray(parsed.fallbackChain)
+    ? parsed.fallbackChain
+        .filter(
+          (r): r is { providerId: string; model: string } =>
+            !!r && typeof r.providerId === "string" && typeof r.model === "string" && !!r.model.trim()
+        )
+        .slice(0, 4)
+    : [];
+  const ar = parsed.autoRouter && typeof parsed.autoRouter === "object" ? parsed.autoRouter : undefined;
+  const validPair = (p: unknown): p is { providerId: string; model: string } =>
+    !!p && typeof (p as { providerId?: unknown }).providerId === "string" && typeof (p as { model?: unknown }).model === "string";
+  const budget =
+    typeof parsed.monthlyBudgetUSD === "number" && Number.isFinite(parsed.monthlyBudgetUSD) && parsed.monthlyBudgetUSD > 0
+      ? parsed.monthlyBudgetUSD
+      : null;
 
   return {
     providers,
@@ -122,5 +148,14 @@ function sanitize(parsed: Partial<AgentSettings>): AgentSettings {
     systemPrompt,
     temperature: typeof parsed.temperature === "number" ? parsed.temperature : base.temperature,
     maxTokens: typeof parsed.maxTokens === "number" ? parsed.maxTokens : base.maxTokens,
+    fallbackChain: fb,
+    autoRouter: ar
+      ? {
+          enabled: ar.enabled === true,
+          fast: validPair(ar.fast) ? ar.fast : { providerId: activeProviderId, model: base.model },
+          strong: validPair(ar.strong) ? ar.strong : { providerId: activeProviderId, model: base.model },
+        }
+      : base.autoRouter,
+    monthlyBudgetUSD: budget,
   };
 }

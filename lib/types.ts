@@ -14,6 +14,12 @@ export interface ChatMessage {
   content: string;
   createdAt: number;
   attachments?: MessageAttachment[];
+  /** الموديل الفعلي الذي ولّد الرد (بعد الاحتياطي/الموجه) — المرحلة 1.2 */
+  model?: string;
+  /** المزود الفعلي الذي ولّد الرد */
+  providerId?: string;
+  /** سبب التحويل التلقائي إن حدث (نص عربي قصير) */
+  fallbackNote?: string;
 }
 
 export interface Conversation {
@@ -38,6 +44,24 @@ export interface ProviderConfig {
   models: string[];
   modelsFetchedAt?: number;
   lastError?: string;
+  /** سعر كل موديل لكل مليون توكن (prompt/completion) إن أعاده المزود — المرحلة 1.1 */
+  pricing?: Record<string, { prompt: number; completion: number }>;
+}
+
+export interface FallbackEntry {
+  providerId: string;
+  model: string;
+}
+
+export interface RouterPair {
+  providerId: string;
+  model: string;
+}
+
+export interface AutoRouterSettings {
+  enabled: boolean;
+  fast: RouterPair;
+  strong: RouterPair;
 }
 
 export interface AgentSettings {
@@ -49,6 +73,12 @@ export interface AgentSettings {
   systemPrompt: string;
   temperature?: number;
   maxTokens?: number;
+  /** سلسلة احتياطية مرتبة (بحد أقصى 4) — المرحلة 1.2 */
+  fallbackChain?: FallbackEntry[];
+  /** اختيار الموديل تلقائياً — معطّل افتراضياً — المرحلة 1.3 */
+  autoRouter?: AutoRouterSettings;
+  /** حد الميزانية الشهري بالدولار (اختياري) — المرحلة 1.4 */
+  monthlyBudgetUSD?: number | null;
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -89,4 +119,11 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   systemPrompt: DEFAULT_SYSTEM_PROMPT,
   temperature: 0.7,
   maxTokens: 2000,
+  fallbackChain: [],
+  autoRouter: {
+    enabled: false,
+    fast: { providerId: "openai", model: "gpt-4o-mini" },
+    strong: { providerId: "openai", model: "gpt-4o-mini" },
+  },
+  monthlyBudgetUSD: null,
 };

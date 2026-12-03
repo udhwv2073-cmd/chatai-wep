@@ -8,8 +8,11 @@ import ChatInput from "./ChatInput";
 import CompareView from "./CompareView";
 import { AgentSettings } from "@/lib/types";
 import { ChatMessage, MessageAttachment } from "@/lib/types";
-import { getActiveConnection } from "@/lib/providers";
+import { connectionFor, getActiveConnection, isFreeModel, providerLabel, shortModelName } from "@/lib/providers";
 import { estimateTokens } from "@/lib/tokens";
+import { buildAttempts, fetchWithFallback, type FallbackAttempt } from "@/lib/fallback";
+import { classifyQuery, type RouterLevel } from "@/lib/router";
+import { listUsage, logUsage, resolveCostUSD } from "@/lib/usage";
 import { addPrompt, loadPrompts, removePrompt, type CustomPrompt } from "@/lib/prompts";
 import { compressImage, readTextFile, isTextFile, MAX_ATTACHMENTS } from "@/lib/images";
 
@@ -111,7 +114,24 @@ export default function ChatWindow({
     setCustomPrompts(loadPrompts());
   }, []);
 
-  const conn = getActiveConnection(settings);
+  // المرحلة 1.2/1.3: تجاوز الموجه للطلب الحالي + معلومات التحويل + الموديل الفعلي لكل رد
+  const [routerOverride, setRouterOverride] = useState<{ providerId: string; model: string; level: RouterLevel } | null>(null);
+  const [lastRouter, setLastRouter] = useState<{ level: RouterLevel; providerId: string; model: string } | null>(null);
+  const [fallbackInfo, setFallbackInfo] = useState<{ model: string; providerId: string; reason: string } | null>(null);
+  const [budgetConfirm, setBudgetConfirm] = useState<null | { providerId: string; model: string }>(null);
+  const [metaById, setMetaById] = useState<Record<string, { providerId: string; model: string; fallbackNote?: string }>>({});
+  const usedRef = useRef<FallbackAttempt | null>(null);
+  const fellBackRef = useRef<{ reason: string } | null>(null);
+  const sendStartRef = useRef<number>(0);
+  const skipBudgetRef = useRef(false);
+  const lastLevelRef = useRef<RouterLevel | null>(null);
+  const routerOverrideRef = useRef<typeof routerOverride>(null);
+  routerOverrideRef.current = routerOverride;
+
+  const effective = routerOverride
+    ? connectionFor(settings, routerOverride.providerId, routerOverride.model)
+    : getActiveConnection(settings);
+  const conn = effective;
 
   const body = useMemo(
     () => ({
@@ -125,20 +145,41 @@ export default function ChatWindow({
     [conn.baseURL, conn.apiKey, conn.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
   );
 
+  // fetch مخصص: يجرّب [الأساسي/الموجه + الاحتياطية] قبل بدء البث فقط
+  const chatFetch = useCallback(
+    async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const s = settingsRef.current;
+      const ov = routerOverrideRef.current;
+      const attempts = buildAttempts(s, ov ? { providerId: ov.providerId, model: ov.model } : null);
+      sendStartRef.current = sendStartRef.current || Date.now();
+      usedRef.current = attempts[0];
+      fellBackRef.current = null;
+      return fetchWithFallback(attempts, s, input, init, (used, fellBack, reason) => {
+        usedRef.current = used;
+        fellBackRef.current = fellBack && reason ? { reason } : null;
+      });
+    },
+    []
+  );
+
   // عنوان تلقائي قصير (3–6 كلمات) بطلب منفصل خفيف إلى نفس الموديل بعد أول رد.
   // عند الفشل يبقى العنوان الاحتياطي (أول 40 حرفاً من السؤال). لا يعمل في وضع المقارنة.
+  // ملاحظة الكلفة (1.1): طلب مساعد قصير maxTokens=30 وبدون systemPrompt المستخدم، ويُسجَّل kind:"helper".
   const requestAutoTitle = useCallback(
     async (cid: string, question: string) => {
       const q = question.trim().slice(0, 500);
       if (!q) return;
+      const s = settingsRef.current;
+      const c = getActiveConnection(s);
+      const t0 = Date.now();
       try {
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            baseURL: conn.baseURL,
-            apiKey: conn.apiKey,
-            model: conn.model,
+            baseURL: c.baseURL,
+            apiKey: c.apiKey,
+            model: c.model,
             maxTokens: 30,
             messages: [
               {
@@ -148,7 +189,22 @@ export default function ChatWindow({
             ],
           }),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const m = /status\s*(\d{3})/i.exec(await res.text().catch(() => ""));
+          logUsage({
+            conversationId: cid,
+            kind: "helper",
+            providerId: c.providerId,
+            model: c.model,
+            promptTokens: estimateTokens(q),
+            completionTokens: 0,
+            costUSD: null,
+            latencyMs: Date.now() - t0,
+            ok: false,
+            errorStatus: m ? parseInt(m[1], 10) : res.status,
+          });
+          return;
+        }
         // ردّ المسار العادي ستريم بصيغة 0:"..." — نجمع أسطره
         const text = await res.text();
         let out = "";
@@ -166,27 +222,70 @@ export default function ChatWindow({
           .replace(/^["'«»“”\s]+|["'«»“”\s.:…]+$/g, "")
           .trim()
           .slice(0, 60);
+        const promptT = estimateTokens(q);
+        const compT = estimateTokens(out);
+        logUsage({
+          conversationId: cid,
+          kind: "helper",
+          providerId: c.providerId,
+          model: c.model,
+          promptTokens: promptT,
+          completionTokens: compT,
+          costUSD: resolveCostUSD(promptT, compT, c.model, s.providers[c.providerId]?.pricing),
+          latencyMs: Date.now() - t0,
+          ok: true,
+        });
         if (clean) onAutoTitleRef.current?.(cid, clean);
       } catch {
         // يبقى العنوان الاحتياطي — لا نفعل شيئاً
       }
     },
-    [conn.baseURL, conn.apiKey, conn.model]
+    []
   );
 
   const { messages, input, setInput, append, isLoading, stop, setMessages, error, reload } = useChat({
     id: conversationId ?? "default",
     api: "/api/chat",
     body,
+    fetch: chatFetch as typeof fetch,
     // يخفّض تحديثات الحالة أثناء البث (توكن → 50ms) ويمنع حلقة "Maximum update depth"
     experimental_throttle: 50,
     onFinish: (msg, { usage }) => {
       // نجح الطلب — المسودة المحفوظة للاسترجاع لم تعد مطلوبة
       sentStashRef.current = null;
+      const s = settingsRef.current;
+      const used = usedRef.current ?? { providerId: s.activeProviderId, model: s.model, baseURL: "" };
+      const fb = fellBackRef.current;
+      const promptT = usage?.promptTokens ?? estimateTokens(messagesRef.current.map((m) => m.content).join("\n"));
+      const compT = usage?.completionTokens ?? estimateTokens(msg.content);
       // usage الحقيقي لهذا الرد (لعدّاد التوكنز)
-      if (msg?.id && usage && (usage.promptTokens || usage.completionTokens)) {
-        const u = { prompt: usage.promptTokens ?? 0, completion: usage.completionTokens ?? 0 };
+      if (msg?.id && (promptT || compT)) {
+        const u = { prompt: promptT, completion: compT };
         setUsageById((prev) => (prev[msg.id] ? prev : { ...prev, [msg.id]: u }));
+      }
+      // سجل الاستهلاك 1.1 — kind:"chat" مع الموديل الفعلي (بعد الاحتياطي/الموجه)
+      logUsage({
+        conversationId: conversationId ?? undefined,
+        kind: "chat",
+        providerId: used.providerId,
+        model: used.model,
+        promptTokens: promptT,
+        completionTokens: compT,
+        costUSD: resolveCostUSD(promptT, compT, used.model, s.providers[used.providerId]?.pricing),
+        latencyMs: sendStartRef.current ? Date.now() - sendStartRef.current : 0,
+        ok: true,
+      });
+      sendStartRef.current = 0;
+      // الموديل الفعلي في الرسالة 1.2 + إشعار التحويل
+      if (msg?.id) {
+        const note = fb ? `⤷ تم التحويل تلقائياً إلى ${used.model} بسبب ${fb.reason}` : undefined;
+        setMetaById((prev) => ({ ...prev, [msg.id]: { providerId: used.providerId, model: used.model, ...(note ? { fallbackNote: note } : {}) } }));
+        if (fb) setFallbackInfo({ model: used.model, providerId: used.providerId, reason: fb.reason });
+      }
+      const ov = routerOverrideRef.current;
+      if (ov && msg?.role === "assistant") {
+        setLastRouter({ level: ov.level, providerId: used.providerId, model: used.model });
+        lastLevelRef.current = ov.level;
       }
       // عنوان تلقائي بعد أول رد فقط: مرة واحدة لكل محادثة، وللاحتياطي فقط (لا يدوي ولا مولّد سابقاً)
       // يُقرأ السؤال من المرآة الحية لأن مرجع الحفظ المؤجل قد يكون فارغاً حينها
@@ -207,14 +306,46 @@ export default function ChatWindow({
   messagesRef.current = messages;
 
   // سجل فشل الطلب مرة واحدة لكل خطأ — خارج JSX حتى لا يتكرر مع كل render
+  // ويسجَّل في سجل الاستهلاك kind:"chat" مع ok:false (1.1)
+  const lastLoggedError = useRef<string | null>(null);
   useEffect(() => {
     if (!error) return;
+    const key = error.message || "err";
     console.error("[chat] request failed:", {
       model: settingsRef.current.model,
       baseURL: getActiveConnection(settingsRef.current).baseURL,
       message: (error.message || "حدث خطأ من المزود.").slice(0, 500),
     });
-  }, [error]);
+    if (lastLoggedError.current === key) return;
+    lastLoggedError.current = key;
+    const s = settingsRef.current;
+    const used = usedRef.current ?? { providerId: s.activeProviderId, model: s.model, baseURL: "" };
+    const m = /status\s*(\d{3})/i.exec(error.message || "");
+    const status = m ? parseInt(m[1], 10) : undefined;
+    let parsedStatus: number | undefined = status;
+    try {
+      const p = JSON.parse(error.message) as { error?: string };
+      if (typeof p?.error === "string") {
+        const mm = /\b(4\d\d|5\d\d)\b/.exec(p.error);
+        if (mm) parsedStatus = parseInt(mm[1], 10);
+      }
+    } catch {
+      // ليست JSON — تجاهل
+    }
+    logUsage({
+      conversationId: conversationId ?? undefined,
+      kind: "chat",
+      providerId: used.providerId,
+      model: used.model,
+      promptTokens: estimateTokens(messagesRef.current.map((mm) => mm.content).join("\n")),
+      completionTokens: 0,
+      costUSD: null,
+      latencyMs: sendStartRef.current ? Date.now() - sendStartRef.current : 0,
+      ok: false,
+      ...(parsedStatus ? { errorStatus: parsedStatus } : {}),
+    });
+    sendStartRef.current = 0;
+  }, [error, conversationId]);
 
   // مرجع مستقر لدالة الإيقاف لمنع تسرب ستريم محادثة قديمة إلى الجديدة
   const stopRef = useRef(stop);
@@ -235,6 +366,14 @@ export default function ChatWindow({
     setAttachments([]);
     setSearchQuery("");
     setUsageById({});
+    setMetaById({});
+    setFallbackInfo(null);
+    setLastRouter(null);
+    setRouterOverride(null);
+    routerOverrideRef.current = null;
+    usedRef.current = null;
+    fellBackRef.current = null;
+    sendStartRef.current = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
@@ -245,6 +384,7 @@ export default function ChatWindow({
     if (!conversationId) return;
     if (messages.length === 0) return;
     const prevById = new Map(initialMessages.map((m) => [m.id, m.createdAt]));
+    const metaSnap = metaById;
     const mapped: ChatMessage[] = messages
       .filter((m) => m.role === "user" || m.role === "assistant")
       .map((m) => ({
@@ -256,6 +396,9 @@ export default function ChatWindow({
         ...(m.experimental_attachments?.length
           ? { attachments: m.experimental_attachments as MessageAttachment[] }
           : {}),
+        ...(metaSnap[m.id]?.model ? { model: metaSnap[m.id].model } : {}),
+        ...(metaSnap[m.id]?.providerId ? { providerId: metaSnap[m.id].providerId } : {}),
+        ...(metaSnap[m.id]?.fallbackNote ? { fallbackNote: metaSnap[m.id].fallbackNote } : {}),
       }));
     const same =
       mapped.length === initialMessages.length &&
@@ -263,12 +406,14 @@ export default function ChatWindow({
         (m, i) =>
           m.id === initialMessages[i]?.id &&
           m.content === initialMessages[i]?.content &&
-          (m.attachments?.length ?? 0) === (initialMessages[i]?.attachments?.length ?? 0)
+          (m.attachments?.length ?? 0) === (initialMessages[i]?.attachments?.length ?? 0) &&
+          (m.model ?? '') === (initialMessages[i]?.model ?? '') &&
+          (m.providerId ?? '') === (initialMessages[i]?.providerId ?? '')
       );
     if (same) return;
     const firstUser = messages.find((m) => m.role === "user")?.content;
     onMessagesChange(conversationId, mapped, firstUser);
-  }, [messages, conversationId, initialMessages, onMessagesChange]);
+  }, [messages, conversationId, initialMessages, onMessagesChange, metaById]);
 
   useEffect(() => {
     if (!conversationId || messages.length === 0) return;
@@ -314,8 +459,35 @@ export default function ChatWindow({
   // مسودة أُرسلت وننتظر ردها — تُسترجع للخانة إذا فشل الطلب حتى لا يضيع النص
   const sentStashRef = useRef<{ text: string; atts: MessageAttachment[] } | null>(null);
 
-  const send = async () => {
+  const doSend = async (forced?: { providerId: string; model: string; level?: RouterLevel }) => {
     if ((!input.trim() && attachments.length === 0) || isLoading) return;
+    const st = settingsRef.current;
+    // اختيار الموديل تلقائياً 1.3 — معطّل افتراضياً
+    let ov: { providerId: string; model: string; level: RouterLevel } | null = null;
+    if (forced) {
+      ov = { providerId: forced.providerId, model: forced.model, level: forced.level ?? 'strong' };
+    } else if (st.autoRouter?.enabled) {
+      const lvl = classifyQuery(input, attachments.length > 0, lastLevelRef.current === 'strong');
+      const pair = lvl === 'strong' ? st.autoRouter.strong : st.autoRouter.fast;
+      if (pair?.model) ov = { providerId: pair.providerId, model: pair.model, level: lvl };
+    }
+    const target = ov ?? { providerId: st.activeProviderId, model: st.model };
+    // الميزانية 1.4 — عند 100% نطلب تأكيداً لكل رسالة مدفوعة (المجانية لا تتأثر)
+    const budget = st.monthlyBudgetUSD;
+    if (budget && budget > 0 && !budgetConfirm && !skipBudgetRef.current) {
+      try {
+        const { currentMonthCost } = await import('@/lib/usage');
+        const spent = currentMonthCost();
+        if (spent >= budget && !isFreeModel(target.model)) {
+          setBudgetConfirm({ providerId: target.providerId, model: target.model });
+          return;
+        }
+      } catch {}
+    }
+    setRouterOverride(ov);
+    routerOverrideRef.current = ov;
+    skipBudgetRef.current = false;
+    setFallbackInfo(null);
     // امسح الخانة فوراً قبل بدء الطلب — لا تنتظر انتهاء التوليد
     const savedText = input;
     const savedAtts = attachments;
@@ -323,6 +495,7 @@ export default function ChatWindow({
     setAttachments([]);
     setAttachmentError("");
     setStickToBottom(true);
+    sendStartRef.current = Date.now();
     sentStashRef.current = { text: savedText, atts: savedAtts };
     const imageAtts = savedAtts.filter((a) => a.url);
     const textAtts = savedAtts.filter((a) => !a.url && a.text);
@@ -348,6 +521,8 @@ export default function ChatWindow({
       sentStashRef.current = null;
     }
   };
+
+  const send = () => void doSend();
 
   // إذا فشل الطلب ووصل error من useChat (دون رمي) والخانة فارغة — أرجع المسودة المحفوظة
   useEffect(() => {
@@ -688,6 +863,35 @@ export default function ChatWindow({
           <p className="text-[12px] leading-6 rounded-xl px-3 py-2 border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300" role="status">
             ⚠️ محادثة طويلة ({messages.length} رسالة) — قد ترتفع التكلفة وتضيع الدقة. يُفضّل بدء محادثة جديدة ونسخ الخلاصة إليها.
           </p>
+        </div>
+      )}
+      {/* شريط الاحتياطي/الموجه/الميزانية — المرحلة 1 */}
+      {(fallbackInfo || (lastRouter && settings.autoRouter?.enabled)) && (
+        <div className="px-4 max-w-3xl mx-auto w-full space-y-1.5" dir="rtl" aria-live="polite">
+          {fallbackInfo && (
+            <p className="text-[12px] leading-6 rounded-xl px-3 py-2 border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+              ⤷ تم التحويل تلقائيا الى <span dir="ltr" className="font-mono">{shortModelName(fallbackInfo.model)}</span> ({providerLabel(fallbackInfo.providerId)}) بسبب {fallbackInfo.reason}
+            </p>
+          )}
+          {lastRouter && settings.autoRouter?.enabled && (
+            <div className="flex items-center gap-2 text-[12px] rounded-xl px-3 py-2 border border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400">
+              <span>تم الاختيار تلقائيا: <span dir="ltr" className="font-mono">{shortModelName(lastRouter.model)}</span> ({lastRouter.level === 'strong' ? 'قوي' : 'سريع'})</span>
+              {lastRouter.level === 'fast' && settings.autoRouter?.strong && (
+                <button onClick={() => { const sp = settingsRef.current.autoRouter?.strong; if (sp) void doSend({ providerId: sp.providerId, model: sp.model, level: 'strong' }); }} aria-label="اعد بالموديل القوي" className="ms-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500">اعد بالموديل القوي</button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {budgetConfirm && (
+        <div className="px-4 max-w-3xl mx-auto w-full" dir="rtl" role="alertdialog" aria-label="تاكيد تجاوز الميزانية">
+          <div className="text-[12px] leading-6 rounded-xl px-3 py-2.5 border border-red-300 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+            <p className="font-semibold">تجاوزت حد الميزانية الشهري — ارسال الى <span dir="ltr" className="font-mono">{budgetConfirm.model}</span> رغم ذلك؟ (المجانية لا تتاثر)</p>
+            <div className="flex gap-2 mt-2">
+              <button onClick={() => { const b = { ...budgetConfirm }; skipBudgetRef.current = true; setBudgetConfirm(null); void doSend({ providerId: b.providerId, model: b.model, level: 'strong' }); }} aria-label="تاكيد الارسال رغم تجاوز الميزانية" className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-500">ارسال رغم ذلك</button>
+              <button onClick={() => setBudgetConfirm(null)} aria-label="الغاء الارسال" className="text-[11px] px-3 py-1.5 rounded-lg border border-red-300 hover:bg-red-100 dark:border-red-500/30">الغاء</button>
+            </div>
+          </div>
         </div>
       )}
       {/* الإدخال */}

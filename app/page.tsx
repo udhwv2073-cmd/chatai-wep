@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import ChatWindow from "@/components/ChatWindow";
+import UsagePanel from "@/components/UsagePanel";
 import SettingsModal, { SettingsTab } from "@/components/SettingsModal";
 import { useConversations, resolveTitleSource } from "@/hooks/useConversations";
 import { AgentSettings, DEFAULT_SETTINGS, ChatMessage } from "@/lib/types";
@@ -13,6 +14,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("providers");
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [usageOpen, setUsageOpen] = useState(false);
 
   useEffect(() => {
     setSettings(loadSettings());
@@ -26,6 +28,14 @@ export default function Home() {
   const handleSaveSettings = useCallback((s: AgentSettings) => {
     setSettings(s);
     saveSettings(s);
+  }, []);
+
+  const handleSaveBudget = useCallback((v: number | null) => {
+    setSettings((prev) => {
+      const next = { ...prev, monthlyBudgetUSD: v };
+      saveSettings(next);
+      return next;
+    });
   }, []);
 
   const openSettings = useCallback((tab: SettingsTab = "providers") => {
@@ -169,6 +179,8 @@ export default function Home() {
           />
         )}
       </main>
+
+      <UsagePanel open={usageOpen} onClose={() => setUsageOpen(false)} budgetUSD={settings.monthlyBudgetUSD} onSaveBudget={handleSaveBudget} />
 
       <SettingsModal
         open={settingsOpen}

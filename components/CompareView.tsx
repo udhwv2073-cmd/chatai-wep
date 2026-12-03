@@ -7,6 +7,8 @@ import MessageBubble from "./MessageBubble";
 import { AgentSettings } from "@/lib/types";
 import { connectionFor } from "@/lib/providers";
 import ModelPicker from "./ModelPicker";
+import { estimateTokens } from "@/lib/tokens";
+import { logUsage, resolveCostUSD } from "@/lib/usage";
 
 interface Props {
   settings: AgentSettings;
@@ -53,11 +55,19 @@ export default function CompareView({ settings, onSave, onSettingsChange, onOpen
     [connB.baseURL, connB.apiKey, connB.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
   );
 
+  const t0A = { current: 0 };
+  const t0B = { current: 0 };
   const chatA = useChat({
     id: "compare-a",
     api: "/api/chat",
     body: bodyA,
     experimental_throttle: 50,
+    onFinish: (msg, { usage }) => {
+      const pt = usage?.promptTokens ?? estimateTokens(msg.content);
+      const ct = usage?.completionTokens ?? 0;
+      logUsage({ kind: "compare", providerId: colA.providerId, model: colA.model, promptTokens: pt, completionTokens: ct, costUSD: resolveCostUSD(pt, ct, colA.model, settings.providers[colA.providerId]?.pricing), latencyMs: t0A.current ? Date.now() - t0A.current : 0, ok: true });
+      t0A.current = 0;
+    },
   });
 
   const chatB = useChat({
@@ -65,12 +75,20 @@ export default function CompareView({ settings, onSave, onSettingsChange, onOpen
     api: "/api/chat",
     body: bodyB,
     experimental_throttle: 50,
+    onFinish: (msg, { usage }) => {
+      const pt = usage?.promptTokens ?? estimateTokens(msg.content);
+      const ct = usage?.completionTokens ?? 0;
+      logUsage({ kind: "compare", providerId: colB.providerId, model: colB.model, promptTokens: pt, completionTokens: ct, costUSD: resolveCostUSD(pt, ct, colB.model, settings.providers[colB.providerId]?.pricing), latencyMs: t0B.current ? Date.now() - t0B.current : 0, ok: true });
+      t0B.current = 0;
+    },
   });
 
   const loading = chatA.isLoading || chatB.isLoading;
 
   const send = () => {
     const clean = prompt.trim();
+    t0A.current = Date.now();
+    t0B.current = Date.now();
     if (!clean || loading) return;
     setPrompt("");
     void chatA.append({ role: "user", content: clean });
