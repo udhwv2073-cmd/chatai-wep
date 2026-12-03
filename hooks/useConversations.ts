@@ -5,6 +5,18 @@ import { chatRepository } from "@/lib/storage";
 import { Conversation, ChatMessage } from "@/lib/types";
 import { conversationTitleFromMessage, generateId } from "@/lib/utils";
 
+/**
+ * يشتق مصدر العنوان للمحادثات القديمة (قبل حقل titleSource):
+ * عنوان يساوي الاحتياطي المحسوب من أول رسالة ← "fallback"، وإلا ← "manual".
+ * لا يرسل أي طلب شبكة — اشتقاق محلي فقط.
+ */
+export function resolveTitleSource(c: Conversation): "fallback" | "ai" | "manual" {
+  if (c.titleSource) return c.titleSource;
+  const firstUser = c.messages.find((m) => m.role === "user")?.content ?? "";
+  const fb = firstUser ? conversationTitleFromMessage(firstUser) : "محادثة جديدة";
+  return c.title === fb ? "fallback" : "manual";
+}
+
 export function useConversations(model: string) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -41,6 +53,7 @@ export function useConversations(model: string) {
     const c: Conversation = {
       id: generateId(),
       title: "محادثة جديدة",
+      titleSource: "fallback",
       messages: [],
       createdAt: now,
       updatedAt: now,
@@ -60,6 +73,7 @@ export function useConversations(model: string) {
       const c: Conversation = {
         id: generateId(),
         title: firstUser ? conversationTitleFromMessage(firstUser) : "محادثة جديدة",
+        titleSource: "fallback",
         messages: msgs,
         createdAt: now,
         updatedAt: now,
@@ -79,9 +93,9 @@ export function useConversations(model: string) {
 
   const renameConversation = useCallback((id: string, title: string) => {
     const clean = title.trim().slice(0, 80) || "محادثة جديدة";
-    setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, title: clean, updatedAt: Date.now() } : c)));
+    setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, title: clean, titleSource: "manual", updatedAt: Date.now() } : c)));
     const cur = conversationsRef.current.find((c) => c.id === id);
-    if (cur) chatRepository.save({ ...cur, title: clean, updatedAt: Date.now() }).catch(() => {});
+    if (cur) chatRepository.save({ ...cur, title: clean, titleSource: "manual", updatedAt: Date.now() }).catch(() => {});
   }, []);
 
   /** يسمّي المحادثة بالعنوان المولّد تلقائياً — فقط إن لم يُعِد المستخدم تسميتها يدوياً */
@@ -90,12 +104,12 @@ export function useConversations(model: string) {
     if (!clean) return;
     const cur = conversationsRef.current.find((c) => c.id === id);
     if (!cur) return;
-    // المستخدم أعاد التسمية يدوياً (أو سُمّيت مسبقاً) — لا تتجاوز اختياره أبداً
-    if (cur.title !== "محادثة جديدة") return;
+    // لا تتجاوز تسمية المستخدم اليدوية أبداً — المحادثات القديمة تُشتق حالتها من عنوانها
+    if (resolveTitleSource(cur) === "manual") return;
     setConversations((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, title: clean, updatedAt: Date.now() } : c))
+      prev.map((c) => (c.id === id ? { ...c, title: clean, titleSource: "ai", updatedAt: Date.now() } : c))
     );
-    chatRepository.save({ ...cur, title: clean, updatedAt: Date.now() }).catch(() => {});
+    chatRepository.save({ ...cur, title: clean, titleSource: "ai", updatedAt: Date.now() }).catch(() => {});
   }, []);
 
   const togglePin = useCallback((id: string) => {
@@ -137,6 +151,8 @@ export function useConversations(model: string) {
         ...current,
         messages,
         title,
+        // الاحتياطي المولّد محلياً قابل للاستبدال بالمولّد الذكي، واليدوي محمي، والقديم يُشتق محلياً
+        titleSource: needsTitle ? "fallback" : current.titleSource ?? resolveTitleSource(current),
         updatedAt: Date.now(),
       };
       // أعد الترتيب حسب الأحدث حتى تصعد المحادثة النشطة للأعلى فوراً

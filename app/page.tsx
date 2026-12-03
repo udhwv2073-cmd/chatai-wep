@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import ChatWindow from "@/components/ChatWindow";
 import SettingsModal from "@/components/SettingsModal";
-import { useConversations } from "@/hooks/useConversations";
+import { useConversations, resolveTitleSource } from "@/hooks/useConversations";
 import { AgentSettings, DEFAULT_SETTINGS, ChatMessage } from "@/lib/types";
 import { loadSettings, saveSettings } from "@/lib/settings";
 
@@ -139,6 +139,7 @@ export default function Home() {
             onMessagesChange={handleMessagesChange}
             onSaveComparison={handleSaveComparison}
             onAutoTitle={handleAutoTitle}
+            titleSource={active ? resolveTitleSource(active) : undefined}
           />
         )}
       </main>

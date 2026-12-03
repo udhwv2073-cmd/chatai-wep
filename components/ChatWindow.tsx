@@ -17,6 +17,8 @@ interface Props {
   initialMessages: ChatMessage[];
   settings: AgentSettings;
   onMessagesChange: (conversationId: string, messages: ChatMessage[], firstUserText?: string) => void;
+  /** مصدر عنوان المحادثة — يُمنع طلب التسمية التلقائية إن كان يدوياً أو مولّداً سابقاً */
+  titleSource?: "fallback" | "ai" | "manual";
   /** يحفظ ردّي المقارنة كمحادثة جديدة */
   onSaveComparison?: (msgs: { role: "user" | "assistant"; content: string }[]) => void;
   /** يسمّي المحادثة تلقائياً بعد أول رد (يتجاهلها الـ hook إن أعاد المستخدم التسمية يدوياً) */
@@ -61,7 +63,7 @@ function exportConversationJSON(id: string | null, msgs: { role: string; content
   );
 }
 
-export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange, onSaveComparison, onAutoTitle }: Props) {
+export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange, onSaveComparison, onAutoTitle, titleSource }: Props) {
   const onAutoTitleRef = useRef(onAutoTitle);
   onAutoTitleRef.current = onAutoTitle;
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -76,8 +78,13 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
   const [matchIdx, setMatchIdx] = useState(0);
   // usage الحقيقي لكل رد مساعد (من onFinish) — يُستخدم في عدّاد التوكنز
   const [usageById, setUsageById] = useState<Record<string, { prompt: number; completion: number }>>({});
-  // طلب عنوان تلقائي واحد فقط لكل محادثة
-  const titleReqRef = useRef<string | null>(null);
+  // طلب عنوان تلقائي واحد فقط لكل محادثة — Set يمنع التكرار عند العودة لمحادثة قديمة
+  const titleReqSet = useRef<Set<string>>(new Set());
+  // مرآة لرسائل useChat تُقرأ داخل onFinish — الحفظ المؤجل قد لا يكون قد مُلئ بعد
+  const messagesRef = useRef<{ role: string; content: string }[]>([]);
+  // مرآة لمصدر العنوان حتى لا يقرأ onFinish قيمة prop قديمة (stale closure)
+  const titleSourceRef = useRef(titleSource);
+  titleSourceRef.current = titleSource;
 
   useEffect(() => {
     setCustomPrompts(loadPrompts());
@@ -158,13 +165,23 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         const u = { prompt: usage.promptTokens ?? 0, completion: usage.completionTokens ?? 0 };
         setUsageById((prev) => (prev[msg.id] ? prev : { ...prev, [msg.id]: u }));
       }
-      // عنوان تلقائي بعد أول رد فقط
-      if (conversationId && titleReqRef.current !== conversationId) {
-        titleReqRef.current = conversationId;
-        void requestAutoTitle(conversationId, firstUserTextRef.current ?? "");
+      // عنوان تلقائي بعد أول رد فقط: مرة واحدة لكل محادثة، وللاحتياطي فقط (لا يدوي ولا مولّد سابقاً)
+      // يُقرأ السؤال من المرآة الحية لأن مرجع الحفظ المؤجل قد يكون فارغاً حينها
+      if (
+        conversationId &&
+        !titleReqSet.current.has(conversationId) &&
+        titleSourceRef.current !== "manual" &&
+        titleSourceRef.current !== "ai"
+      ) {
+        titleReqSet.current.add(conversationId);
+        const firstUser = messagesRef.current.find((m) => m.role === "user")?.content ?? "";
+        void requestAutoTitle(conversationId, firstUser);
       }
     },
   });
+
+  // حدّث المرآة الحية بعد كل render لتقرأها onFinish
+  messagesRef.current = messages;
 
   // مرجع مستقر لدالة الإيقاف لمنع تسرب ستريم محادثة قديمة إلى الجديدة
   const stopRef = useRef(stop);
@@ -191,7 +208,6 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
   // حفظ تلقائي مخفّض (debounce 800ms) بدل الحفظ مع كل توكن أثناء البث.
   // مع حارس "لا تحفظ إن لم يتغير شيء" حتى لا تتحول دورة
   // (useChat → حفظ → setState → إعادة render) إلى حلقة لانهائية.
-  const firstUserTextRef = useRef<string | undefined>(undefined);
   const saveSnapshot = useCallback(() => {
     if (!conversationId) return;
     if (messages.length === 0) return;
@@ -218,7 +234,6 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
       );
     if (same) return;
     const firstUser = messages.find((m) => m.role === "user")?.content;
-    if (firstUser && !firstUserTextRef.current) firstUserTextRef.current = firstUser;
     onMessagesChange(conversationId, mapped, firstUser);
   }, [messages, conversationId, initialMessages, onMessagesChange]);
 
@@ -227,11 +242,6 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     const t = setTimeout(saveSnapshot, 800);
     return () => clearTimeout(t);
   }, [messages, conversationId, saveSnapshot]);
-
-  // صفّر مرجع أول رسالة عند تبديل المحادثة
-  useEffect(() => {
-    firstUserTextRef.current = undefined;
-  }, [conversationId]);
 
   // تمرير ذكي: لا تجبر المستخدم الناظر للأعلى على النزول
   const handleScroll = () => {

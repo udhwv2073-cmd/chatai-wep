@@ -19,6 +19,8 @@ export interface ChatMessage {
 export interface Conversation {
   id: string;
   title: string;
+  /** مصدر العنوان: احتياطي مولّد محلياً، مولّد ذكي، أو يدوي — اليدوي لا يُستبدل أبداً */
+  titleSource?: "fallback" | "ai" | "manual";
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
