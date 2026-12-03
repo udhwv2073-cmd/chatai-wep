@@ -19,7 +19,7 @@ export default function Home() {
     if (window.innerWidth < 768) setSidebarOpen(false);
   }, []);
 
-  const { conversations, active, activeId, loaded, createConversation, createConversationWith, selectConversation, deleteConversation, renameConversation, togglePin, setConversationFolder, persistMessages } =
+  const { conversations, active, activeId, loaded, createConversation, createConversationWith, selectConversation, deleteConversation, renameConversation, autoTitleConversation, togglePin, setConversationFolder, persistMessages } =
     useConversations(settings.model);
 
   const handleSaveSettings = useCallback((s: AgentSettings) => {
@@ -32,6 +32,14 @@ export default function Home() {
       void persistMessages(conversationId, messages, firstUserText);
     },
     [persistMessages]
+  );
+
+  // عنوان تلقائي بعد أول رد — الـ hook يتجاهله إن أعاد المستخدم التسمية يدوياً
+  const handleAutoTitle = useCallback(
+    (conversationId: string, title: string) => {
+      autoTitleConversation(conversationId, title);
+    },
+    [autoTitleConversation]
   );
 
   const handleSaveComparison = useCallback(
@@ -130,6 +138,7 @@ export default function Home() {
             settings={settings}
             onMessagesChange={handleMessagesChange}
             onSaveComparison={handleSaveComparison}
+            onAutoTitle={handleAutoTitle}
           />
         )}
       </main>

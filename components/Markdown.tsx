@@ -1,12 +1,88 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
+import hljs from "highlight.js/lib/core";
+import javascript from "highlight.js/lib/languages/javascript";
+import typescript from "highlight.js/lib/languages/typescript";
+import python from "highlight.js/lib/languages/python";
+import bash from "highlight.js/lib/languages/bash";
+import json from "highlight.js/lib/languages/json";
+import xml from "highlight.js/lib/languages/xml";
+import cssLang from "highlight.js/lib/languages/css";
+import markdown from "highlight.js/lib/languages/markdown";
+import yaml from "highlight.js/lib/languages/yaml";
+import sql from "highlight.js/lib/languages/sql";
+import java from "highlight.js/lib/languages/java";
+import diff from "highlight.js/lib/languages/diff";
 
-function CodeBlock({ code, language }: { code: string; language: string }) {
+// تسجيل خفيف: النواة + 12 لغة شائعة فقط — أخف بكثير من الحزمة الكاملة.
+// أي لغة غير مسجلة تُعرض كنص خام دون كسر.
+hljs.registerLanguage("javascript", javascript);
+hljs.registerLanguage("typescript", typescript);
+hljs.registerLanguage("python", python);
+hljs.registerLanguage("bash", bash);
+hljs.registerLanguage("json", json);
+hljs.registerLanguage("xml", xml);
+hljs.registerLanguage("css", cssLang);
+hljs.registerLanguage("markdown", markdown);
+hljs.registerLanguage("yaml", yaml);
+hljs.registerLanguage("sql", sql);
+hljs.registerLanguage("java", java);
+hljs.registerLanguage("diff", diff);
+
+const LANG_ALIAS: Record<string, string> = {
+  js: "javascript",
+  jsx: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  ts: "typescript",
+  tsx: "typescript",
+  py: "python",
+  pyi: "python",
+  sh: "bash",
+  shell: "bash",
+  zsh: "bash",
+  terminal: "bash",
+  console: "bash",
+  yml: "yaml",
+  md: "markdown",
+  html: "xml",
+  vue: "xml",
+  svelte: "xml",
+  plaintext: "",
+  text: "",
+  txt: "",
+};
+
+const CodeBlock = memo(function CodeBlock({
+  code,
+  language,
+  plain,
+}: {
+  code: string;
+  language: string;
+  plain?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
+
+  // يُحسب التلوين مرة واحدة لكل نسخة نص (memo يمنع إعادة الحساب مع كل render)،
+  // وأثناء البث يُعرض النص خاماً حتى لا يبطئ التوكنز — يُلوَّن عند اكتمال الرد.
+  const html = useMemo(() => {
+    if (plain) return null;
+    const name = (language || "").toLowerCase();
+    const resolved = LANG_ALIAS[name] ?? name;
+    try {
+      if (resolved && hljs.getLanguage(resolved)) {
+        return hljs.highlight(code, { language: resolved }).value;
+      }
+    } catch {
+      // تجاهل — يُعرض النص خاماً
+    }
+    return null;
+  }, [code, language, plain]);
 
   const copy = async () => {
     try {
@@ -43,12 +119,16 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
           {copied ? "تم النسخ" : "نسخ"}
         </button>
       </div>
-      <pre className="overflow-x-auto bg-[#0d0d0d] text-zinc-100 p-4 text-[13px] leading-6 font-mono">
-        <code>{code}</code>
+      <pre className="overflow-x-auto bg-zinc-100 text-zinc-900 dark:bg-[#0d0d0d] dark:text-zinc-100 p-4 text-[13px] leading-6 font-mono">
+        {html ? (
+          <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <code>{code}</code>
+        )}
       </pre>
     </div>
   );
-}
+});
 
 export default function Markdown({ content, isStreaming }: { content: string; isStreaming?: boolean }) {
   return (
@@ -71,7 +151,8 @@ export default function Markdown({ content, isStreaming }: { content: string; is
               );
             }
             const language = className?.replace("language-", "") ?? "";
-            return <CodeBlock code={text} language={language} />;
+            // أثناء البث: نص خام (plain) حتى لا يبطئ التوكنز — يُلوَّن عند الاكتمال
+            return <CodeBlock code={text} language={language} plain={isStreaming} />;
           },
           table({ children }) {
             return (

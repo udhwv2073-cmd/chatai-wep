@@ -13,6 +13,8 @@ interface Props {
   isLoading: boolean;
   model?: string;
   systemTokens?: number;
+  /** مجموع توكنز المحادثة كاملة (يُعرض بدل توكنز الحقل فقط) */
+  conversationTokens?: number;
   attachments?: MessageAttachment[];
   onAddFiles?: (files: FileList) => void;
   onRemoveAttachment?: (index: number) => void;
@@ -27,6 +29,7 @@ export default function ChatInput({
   isLoading,
   model,
   systemTokens,
+  conversationTokens,
   attachments = [],
   onAddFiles,
   onRemoveAttachment,
@@ -34,7 +37,9 @@ export default function ChatInput({
 }: Props) {
   const inputTokens = estimateTokens(value);
   const totalTokens = inputTokens + (systemTokens ?? 0);
-  const cost = model ? estimateCostUSD(totalTokens, model) : null;
+  // يُعرض مجموع المحادثة كاملة عند توفره (يُحدَّث بعد كل رد عبر usage)، وإلا توكنز الحقل
+  const shownTokens = conversationTokens ?? totalTokens;
+  const cost = model ? estimateCostUSD(shownTokens, model) : null;
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -157,9 +162,9 @@ export default function ChatInput({
           <p
             className="text-[11px] text-zinc-600 dark:text-zinc-400 shrink-0"
             aria-live="polite"
-            title="تقدير تقريبي — العربية ~2.2 حرف/توكن"
+            title="مجموع توكنز المحادثة: المكتوب تقديراً + المولّد من usage الحقيقي — العربية ~2.2 حرف/توكن"
           >
-            ~{totalTokens} توكن • {formatCost(cost)}
+            ~{shownTokens} توكن • {formatCost(cost)}
           </p>
         ) : null}
       </div>

@@ -84,6 +84,20 @@ export function useConversations(model: string) {
     if (cur) chatRepository.save({ ...cur, title: clean, updatedAt: Date.now() }).catch(() => {});
   }, []);
 
+  /** يسمّي المحادثة بالعنوان المولّد تلقائياً — فقط إن لم يُعِد المستخدم تسميتها يدوياً */
+  const autoTitleConversation = useCallback((id: string, title: string) => {
+    const clean = title.trim().slice(0, 60);
+    if (!clean) return;
+    const cur = conversationsRef.current.find((c) => c.id === id);
+    if (!cur) return;
+    // المستخدم أعاد التسمية يدوياً (أو سُمّيت مسبقاً) — لا تتجاوز اختياره أبداً
+    if (cur.title !== "محادثة جديدة") return;
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, title: clean, updatedAt: Date.now() } : c))
+    );
+    chatRepository.save({ ...cur, title: clean, updatedAt: Date.now() }).catch(() => {});
+  }, []);
+
   const togglePin = useCallback((id: string) => {
     setConversations((prev) => {
       const next = prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c));
@@ -148,6 +162,7 @@ export function useConversations(model: string) {
     selectConversation,
     deleteConversation,
     renameConversation,
+    autoTitleConversation,
     togglePin,
     setConversationFolder,
     persistMessages,

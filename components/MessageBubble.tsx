@@ -87,7 +87,10 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
     setFeedback(message.id, next);
   };
   const isUser = message.role === "user";
-  const rtl = isArabic(editing ? draft : message.content);
+  // الفارغ (أثناء انتظار الرد) يُعامل كعربي حتى تظهر نقاط الانتظار
+  // بجانب أيقونة البوت (يمين) في نفس موضع بداية نص الرد
+  const dirText = editing ? draft : message.content;
+  const rtl = dirText ? isArabic(dirText) : true;
 
   const handleCopy = async () => {
     if (await copyText(message.content)) {
@@ -101,7 +104,7 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
       <div className="flex justify-end group">
         <div
           className={cn(
-            "max-w-[85%] md:max-w-[75%] rounded-2xl px-4 py-2.5 bg-zinc-200 dark:bg-white/10 transition",
+            "relative max-w-[85%] md:max-w-[75%] rounded-2xl px-4 py-2.5 bg-zinc-200 dark:bg-white/10 transition",
             highlighted && "ring-2 ring-amber-400 bg-amber-100 dark:bg-amber-500/20"
           )}
           dir={rtl ? "rtl" : "ltr"}
@@ -142,30 +145,33 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
             <>
               <Attachments items={message.attachments} />
               <div className="whitespace-pre-wrap text-[15px] leading-7">{message.content}</div>
-              <div className="flex gap-1 mt-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition">
-                <button
-                  onClick={handleCopy}
-                  aria-label={copied ? "تم نسخ رسالتك" : "نسخ رسالتك"}
-                  title="نسخ"
-                  className="p-1.5 rounded-md hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
-                >
-                  {copied ? <Check size={13} /> : <Copy size={13} />}
-                </button>
-                {onEditUser && (
-                  <button
-                    onClick={() => {
-                      setDraft(message.content);
-                      setEditing(true);
-                    }}
-                    aria-label="تعديل رسالتك"
-                    title="تعديل"
-                    className="p-1.5 rounded-md hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                )}
-              </div>
             </>
+          )}
+          {/* شريط عائم خارج الفقاعة — لا يحجز مساحة داخلها، فيبقى ارتفاعها على قدر النص فقط */}
+          {!editing && (
+            <div className="absolute top-full mt-1 end-0 z-10 flex gap-0.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#2f2f2f] shadow-sm px-0.5 py-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition">
+              <button
+                onClick={handleCopy}
+                aria-label={copied ? "تم نسخ رسالتك" : "نسخ رسالتك"}
+                title="نسخ"
+                className="p-1 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
+              >
+                {copied ? <Check size={12} /> : <Copy size={12} />}
+              </button>
+              {onEditUser && (
+                <button
+                  onClick={() => {
+                    setDraft(message.content);
+                    setEditing(true);
+                  }}
+                  aria-label="تعديل رسالتك"
+                  title="تعديل"
+                  className="p-1 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
+                >
+                  <Pencil size={12} />
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
