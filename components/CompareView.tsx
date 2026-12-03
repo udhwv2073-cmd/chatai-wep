@@ -44,12 +44,14 @@ export default function CompareView({ settings, onSave }: Props) {
     id: "compare-a",
     api: "/api/chat",
     body: bodyA,
+    experimental_throttle: 50,
   });
 
   const chatB = useChat({
     id: "compare-b",
     api: "/api/chat",
     body: bodyB,
+    experimental_throttle: 50,
   });
 
   const loading = chatA.isLoading || chatB.isLoading;
@@ -218,7 +220,7 @@ export default function CompareView({ settings, onSave }: Props) {
               placeholder="اكتب سؤال المقارنة… (Enter للإرسال)"
               aria-label="سؤال المقارنة للموديلين"
               className="flex-1 bg-transparent resize-none outline-none text-[15px] leading-6 max-h-[200px] py-2 placeholder:text-zinc-500"
-              dir="auto"
+              dir="rtl"
             />
             {loading ? (
               <button

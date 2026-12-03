@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "ai/react";
 import { Sparkles, Square, AlertTriangle, RotateCcw, Search, ChevronUp, ChevronDown, X } from "lucide-react";
 import MessageBubble from "./MessageBubble";
@@ -91,6 +91,8 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     id: conversationId ?? "default",
     api: "/api/chat",
     body,
+    // يخفّض تحديثات الحالة أثناء البث (توكن → 50ms) ويمنع حلقة "Maximum update depth"
+    experimental_throttle: 50,
   });
 
   // مرجع مستقر لدالة الإيقاف لمنع تسرب ستريم محادثة قديمة إلى الجديدة
@@ -114,9 +116,11 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
-  // حفظ تلقائي في LocalStorage عند كل تغير
+  // حفظ تلقائي مخفّض (debounce 800ms) بدل الحفظ مع كل توكن أثناء البث.
+  // مع حارس "لا تحفظ إن لم يتغير شيء" حتى لا تتحول دورة
+  // (useChat → حفظ → setState → إعادة render) إلى حلقة لانهائية.
   const firstUserTextRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
+  const saveSnapshot = useCallback(() => {
     if (!conversationId) return;
     if (messages.length === 0) return;
     const prevById = new Map(initialMessages.map((m) => [m.id, m.createdAt]));
@@ -132,10 +136,25 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           ? { attachments: m.experimental_attachments as MessageAttachment[] }
           : {}),
       }));
+    const same =
+      mapped.length === initialMessages.length &&
+      mapped.every(
+        (m, i) =>
+          m.id === initialMessages[i]?.id &&
+          m.content === initialMessages[i]?.content &&
+          (m.attachments?.length ?? 0) === (initialMessages[i]?.attachments?.length ?? 0)
+      );
+    if (same) return;
     const firstUser = messages.find((m) => m.role === "user")?.content;
     if (firstUser && !firstUserTextRef.current) firstUserTextRef.current = firstUser;
     onMessagesChange(conversationId, mapped, firstUser);
-  }, [messages, conversationId, onMessagesChange]);
+  }, [messages, conversationId, initialMessages, onMessagesChange]);
+
+  useEffect(() => {
+    if (!conversationId || messages.length === 0) return;
+    const t = setTimeout(saveSnapshot, 800);
+    return () => clearTimeout(t);
+  }, [messages, conversationId, saveSnapshot]);
 
   // صفّر مرجع أول رسالة عند تبديل المحادثة
   useEffect(() => {
@@ -465,10 +484,20 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
             if (typeof window !== "undefined") {
               console.error("[chat] request failed:", { model: settings.model, baseURL: settings.baseURL, message: raw.slice(0, 500) });
             }
-            const m = /"error"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
+            // الخادم يرجع JSON بشكل {"error":"..."} — جرّب التحليل الكامل أولاً ثم الـ regex
             let friendly = raw;
-            if (m) {
-              try { friendly = JSON.parse(`"${m[1]}"`); } catch { friendly = m[1]; }
+            try {
+              const parsed = JSON.parse(raw) as { error?: unknown };
+              if (parsed && typeof parsed.error === "string" && parsed.error.trim()) {
+                friendly = parsed.error;
+              } else {
+                throw new Error("no-error-field");
+              }
+            } catch {
+              const m = /"error"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
+              if (m) {
+                try { friendly = JSON.parse(`"${m[1]}"`); } catch { friendly = m[1]; }
+              }
             }
             return (
             <div

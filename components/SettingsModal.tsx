@@ -299,6 +299,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                 </button>
                 {testOk !== null && (
                   <div
+                    role={testOk ? "status" : "alert"}
                     className={`flex items-start gap-2 text-[13px] rounded-xl px-3 py-2.5 border ${
                       testOk
                         ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
@@ -464,7 +465,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
                   value={form.systemPrompt}
                   onChange={set("systemPrompt")}
                   rows={4}
-                  dir="auto"
+                  dir="rtl"
                   className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-y"
                 />
               </label>

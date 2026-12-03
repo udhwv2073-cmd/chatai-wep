@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     const baseURL = normalizeBaseURL(body.baseURL);
     const blocked = baseURLBlockedReason(baseURL);
     if (blocked) {
-      return Response.json({ ok: false, error: blocked }, { status: 200 });
+      return Response.json({ ok: false, error: blocked }, { status: 400 });
     }
     // مفتاح البيئة يخص OpenAI فقط — لا ترسله لمزود آخر فيسبب 401 مضللاً
     const isOpenAI = baseURL.includes("api.openai.com");
@@ -81,6 +81,8 @@ export async function POST(req: Request) {
 
     if (!res || !res.ok) {
       const status = res?.status ?? 0;
+      // حالة HTTP حقيقية للواجهة: 401 للمفتاح، 404 للقائمة، 502 لعطل المزود/الشبكة
+      const httpStatus = status === 401 || status === 403 ? 401 : status === 404 ? 404 : 502;
       return Response.json(
         {
           ok: false,
@@ -93,7 +95,7 @@ export async function POST(req: Request) {
                 ? `هذا الرابط لا يكشف قائمة /models (404). تحقق أن الـ Base URL ينتهي بـ /v1 إن كان مزود OpenAI-compatible، أو أن الوكيل يدعم GET /models. المجرّب: ${triedUrls.join(" , ")}`
                 : `فشل الاتصال (${status || "شبكة"}): ${(lastText || res?.statusText || "").slice(0, 500)} — المجرّب: ${triedUrls.join(" , ")}`,
         },
-        { status: 200 }
+        { status: httpStatus }
       );
     }
 
@@ -124,7 +126,7 @@ export async function POST(req: Request) {
           ? `تعذر الوصول للخادم المحلي (${message}). تأكد أن Ollama/LM Studio يعمل، وأن التطبيق يعمل محلياً — النسخ المنشورة على الإنترنت لا تصل إلى localhost على جهازك.`
           : `تعذر الوصول للرابط: ${message}`,
       },
-      { status: 200 }
+      { status: 502 }
     );
   }
 }

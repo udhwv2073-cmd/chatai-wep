@@ -126,7 +126,7 @@ export default function ChatInput({
           placeholder="اسأل أي شيء… (Enter للإرسال — Shift+Enter لسطر جديد)"
           aria-label="نص الرسالة"
           className="flex-1 bg-transparent resize-none outline-none text-[15px] leading-6 max-h-[200px] py-2 px-1 placeholder:text-zinc-500"
-          dir="auto"
+          dir="rtl"
         />
         {isLoading ? (
           <button

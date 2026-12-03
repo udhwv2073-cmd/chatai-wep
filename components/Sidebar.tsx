@@ -43,6 +43,9 @@ export default function Sidebar({
   const [usage, setUsage] = useState({ bytes: 0, percent: 0 });
   const [quotaFull, setQuotaFull] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // قائمة "نقل لمجلد" داخل الصفحة (بدل window.prompt)
+  const [folderMenuId, setFolderMenuId] = useState<string | null>(null);
+  const [folderDraft, setFolderDraft] = useState("");
 
   const folders = useMemo(() => {
     const set = new Map<string, number>();
@@ -176,13 +179,19 @@ export default function Sidebar({
                   <div
                     key={c.id}
                     className={cn(
-                      "group flex items-center gap-1.5 rounded-lg px-2.5 py-2.5 text-sm cursor-pointer transition",
+                      "group rounded-lg px-2.5 py-2.5 text-sm cursor-pointer transition",
                       c.id === activeId
                         ? "bg-zinc-200 dark:bg-white/10 font-medium"
                         : "hover:bg-zinc-200/60 dark:hover:bg-white/5"
                     )}
-                    onClick={() => editingId !== c.id && onSelect(c.id)}
+                    onClick={() => {
+                      if (editingId !== c.id) {
+                        setFolderMenuId(null);
+                        onSelect(c.id);
+                      }
+                    }}
                   >
+                    <div className="flex items-center gap-1.5">
                     <MessageSquare size={15} className="shrink-0 text-zinc-500 dark:text-zinc-400" />
                     {editingId === c.id ? (
                       <input
@@ -229,12 +238,13 @@ export default function Sidebar({
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            const next = window.prompt("المجلد (اتركه فارغاً للإزالة):", c.folder ?? "") ?? "";
-                            if (next !== (c.folder ?? "")) onSetFolder(c.id, next);
+                            setFolderDraft(c.folder ?? "");
+                            setFolderMenuId(folderMenuId === c.id ? null : c.id);
                           }}
                           className="p-1 rounded hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-emerald-600"
                           title="نقل لمجلد"
                           aria-label={`نقل للمجلد: ${c.title}`}
+                          aria-expanded={folderMenuId === c.id}
                         >
                           📁
                         </button>
@@ -262,6 +272,75 @@ export default function Sidebar({
                         <Trash2 size={13} />
                       </button>
                     </div>
+                    </div>
+                    {folderMenuId === c.id && onSetFolder && (
+                      <div
+                        className="mt-1.5 rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#242424] p-2 space-y-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                        role="menu"
+                        aria-label={`نقل المحادثة إلى مجلد: ${c.title}`}
+                      >
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 px-1 leading-5">
+                          انقل إلى مجلد:
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {(c.folder ?? "").trim() !== "" && (
+                            <button
+                              onClick={() => {
+                                onSetFolder(c.id, "");
+                                setFolderMenuId(null);
+                              }}
+                              className="text-[11px] px-2 py-1 rounded-full border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:border-red-400 hover:text-red-500"
+                            >
+                              إزالة من المجلد
+                            </button>
+                          )}
+                          {folders.map(([f]) =>
+                            f === (c.folder ?? "").trim() ? null : (
+                              <button
+                                key={f}
+                                onClick={() => {
+                                  onSetFolder(c.id, f);
+                                  setFolderMenuId(null);
+                                }}
+                                className="text-[11px] px-2 py-1 rounded-full border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400"
+                              >
+                                📁 {f}
+                              </button>
+                            )
+                          )}
+                        </div>
+                        <div className="flex gap-1">
+                          <input
+                            value={folderDraft}
+                            onChange={(e) => setFolderDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                const v = folderDraft.trim().slice(0, 30);
+                                if (v && v !== (c.folder ?? "").trim()) onSetFolder(c.id, v);
+                                setFolderMenuId(null);
+                              } else if (e.key === "Escape") {
+                                setFolderMenuId(null);
+                              }
+                            }}
+                            placeholder="مجلد جديد…"
+                            aria-label="اسم مجلد جديد"
+                            autoFocus
+                            className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent px-2 py-1.5 text-[12px] outline-none focus:ring-2 focus:ring-emerald-500"
+                          />
+                          <button
+                            onClick={() => {
+                              const v = folderDraft.trim().slice(0, 30);
+                              if (v && v !== (c.folder ?? "").trim()) onSetFolder(c.id, v);
+                              setFolderMenuId(null);
+                            }}
+                            className="shrink-0 text-[12px] font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                          >
+                            نقل
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

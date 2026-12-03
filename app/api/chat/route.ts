@@ -168,26 +168,40 @@ function friendlyError(status: number, raw: string): string {
   return clean ? `خطأ ${status}: ${clean}` : `خطأ ${status}: خطأ غير معروف من المزود.`;
 }
 
+/** خطأ JSON عربي موحد — يلتقطه useChat في error.message وتعرضه الواجهة */
+function jsonErr(message: string, status: number) {
+  const safe = status >= 400 && status <= 599 ? status : 500;
+  return Response.json({ error: message }, { status: safe });
+}
+
 export async function POST(req: Request) {
+  try {
+    return await handleChat(req);
+  } catch (err) {
+    console.error("[/api/chat] unexpected error:", err instanceof Error ? err.message : String(err));
+    return jsonErr("خطأ غير متوقع في الخادم — حاول مجدداً بعد قليل.", 500);
+  }
+}
+
+async function handleChat(req: Request) {
   // حدّ إجمالي لحجم الطلب (الصور data URLs قد تصل ~12MB) — ارفض المبكر قبل التحليل
   const contentLength = req.headers.get("content-length");
   if (contentLength && parseInt(contentLength, 10) > 15 * 1024 * 1024) {
-    return new Response("حجم الطلب كبير جداً (الحد 15MB) — قلل عدد/حجم المرفقات.", { status: 413 });
+    return jsonErr("حجم الطلب كبير جداً (الحد 15MB) — قلل عدد/حجم المرفقات.", 413);
   }
   let parsed: ChatRequestBody;
   try {
     parsed = (await req.json()) as ChatRequestBody;
   } catch {
-    // نص عادي (وليس JSON) ليظهر مباشرة في error.message لدى useChat
-    return new Response("طلب غير صالح (JSON).", { status: 400 });
+    return jsonErr("طلب غير صالح (JSON).", 400);
   }
 
   const { messages } = parsed;
   if (!messages || !Array.isArray(messages) || messages.length === 0) {
-    return new Response("messages array is required", { status: 400 });
+    return jsonErr("مصفوفة الرسائل (messages) مطلوبة وغير فارغة.", 400);
   }
   if (messages.length > 100) {
-    return new Response("عدد الرسائل كبير جداً.", { status: 400 });
+    return jsonErr("عدد الرسائل كبير جداً — ابدأ محادثة جديدة.", 400);
   }
 
   // حدّ آمن للصور المرفقة (data URLs) — يمنع تجاوز حدود الخادم
@@ -215,16 +229,16 @@ export async function POST(req: Request) {
     return { ...m, experimental_attachments: imgs };
   });
   if (imageCount > MAX_IMAGE_ATTACHMENTS) {
-    return new Response(`الحد الأقصى ${MAX_IMAGE_ATTACHMENTS} صور مرفقة في الطلب.`, { status: 400 });
+    return jsonErr(`الحد الأقصى ${MAX_IMAGE_ATTACHMENTS} صور مرفقة في الطلب.`, 400);
   }
   if (totalAttachmentChars > 12_000_000) {
-    return new Response("حجم الصور المرفقة كبير جداً — استخدم صوراً أصغر.", { status: 413 });
+    return jsonErr("حجم الصور المرفقة كبير جداً — استخدم صوراً أصغر.", 413);
   }
 
   const baseURL = normalizeBaseURL(parsed.baseURL);
   const blocked = baseURLBlockedReason(baseURL);
   if (blocked) {
-    return new Response(blocked, { status: 400 });
+    return jsonErr(blocked, 400);
   }
   // مفتاح البيئة يخص OpenAI فقط — لا ترسله لمزود آخر فيسبب 401 مضللاً
   const isOpenAI = baseURL.includes("api.openai.com");
@@ -276,17 +290,17 @@ export async function POST(req: Request) {
           : (await res.text().catch(() => "")).trim();
         if (text) return textToDataStream(text);
         // رد فارغ من الوكيل — لا نكمل لـ streamText حتى لا نضلل المستخدم
-        return new Response("الوكيل رد بنجاح لكن بدون نص — تحقق من مخرجات الـ workflow.", { status: 502 });
+        return jsonErr("الوكيل رد بنجاح لكن بدون نص — تحقق من مخرجات الـ workflow.", 502);
       }
       const errText = await res.text().catch(() => "");
-      return new Response(friendlyError(res.status, errText), { status: res.status });
+      return jsonErr(friendlyError(res.status, errText), res.status);
     } catch (fallbackErr) {
       // بدون المفتاح: نسجل الرابط والرسالة فقط
       console.error("[/api/chat] agent fetch error:", {
         baseURL,
         message: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
       });
-      return new Response("خطأ 502: تعذر الوصول للوكيل — تحقق من الرابط وأن الـ workflow نشط.", { status: 502 });
+      return jsonErr("خطأ 502: تعذر الوصول للوكيل — تحقق من الرابط وأن الـ workflow نشط.", 502);
     }
   }
 
@@ -313,17 +327,17 @@ export async function POST(req: Request) {
         const message = error instanceof Error ? error.message : "Unknown error";
         const m = /status\s*(\d{3})/i.exec(message);
         const status = m ? parseInt(m[1], 10) : 500;
-        return friendlyError(status, message);
+        return JSON.stringify({ error: friendlyError(status, message) });
       },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     // سجل كامل بدون المفتاح
     console.error("[/api/chat] stream setup error:", { baseURL, model: modelName, message });
-    // خطأ واضح للواجهة بدل التعليق — نص عادي ليظهر في بطاقة الخطأ كما هو
+    // خطأ واضح للواجهة بدل التعليق — JSON يلتقطه useChat وتعرضه بطاقة الخطأ
     const statusMatch = /status\s*(\d{3})/i.exec(message);
     const parsedStatus = statusMatch ? parseInt(statusMatch[1], 10) : 500;
     const status = parsedStatus >= 400 && parsedStatus <= 599 ? parsedStatus : 500;
-    return new Response(friendlyError(status, message), { status });
+    return jsonErr(friendlyError(status, message), status);
   }
 }
