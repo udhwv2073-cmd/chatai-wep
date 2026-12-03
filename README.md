@@ -219,8 +219,8 @@ ai-chat-saas/
 │   ├── settings.ts             # حفظ الإعدادات
 │   ├── storage.ts              # طبقة Repository — استبدلها بـ DB دون تغيير الكود
 │   └── utils.ts                # cn + كشف العربية + العناوين
-├── report.html                 # 📊 تقرير المراجعة (يُنسخ إلى public/report.html)
-└── public/report.html          # يُخدم على /report.html
+├── report.html                 # 📊 تقرير المراجعة (محلي — غير منشور للعموم)
+└── .eslintrc.json              # قواعد next/core-web-vitals (npm run lint)
 ```
 
 ---

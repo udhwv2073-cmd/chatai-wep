@@ -78,6 +78,10 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
   const [matchIdx, setMatchIdx] = useState(0);
   // usage الحقيقي لكل رد مساعد (من onFinish) — يُستخدم في عدّاد التوكنز
   const [usageById, setUsageById] = useState<Record<string, { prompt: number; completion: number }>>({});
+  // إعدادات حديثة لسجل التشخيص دون إضافة اعتماديات لـ useEffect
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
   // طلب عنوان تلقائي واحد فقط لكل محادثة — Set يمنع التكرار عند العودة لمحادثة قديمة
   const titleReqSet = useRef<Set<string>>(new Set());
   // مرآة لرسائل useChat تُقرأ داخل onFinish — الحفظ المؤجل قد لا يكون قد مُلئ بعد
@@ -182,6 +186,16 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
 
   // حدّث المرآة الحية بعد كل render لتقرأها onFinish
   messagesRef.current = messages;
+
+  // سجل فشل الطلب مرة واحدة لكل خطأ — خارج JSX حتى لا يتكرر مع كل render
+  useEffect(() => {
+    if (!error) return;
+    console.error("[chat] request failed:", {
+      model: settingsRef.current.model,
+      baseURL: settingsRef.current.baseURL,
+      message: (error.message || "حدث خطأ من المزود.").slice(0, 500),
+    });
+  }, [error]);
 
   // مرجع مستقر لدالة الإيقاف لمنع تسرب ستريم محادثة قديمة إلى الجديدة
   const stopRef = useRef(stop);
@@ -323,7 +337,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
       setAttachments(sentStashRef.current.atts);
       sentStashRef.current = null;
     }
-  }, [error, input]);
+  }, [error, input, setInput]);
 
   // نتائج البحث داخل المحادثة + التنقل بينها (Ctrl+F)
   const matches = useMemo(() => {
@@ -594,10 +608,6 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           {error && (() => {
             // useChat قد يعيد JSON نصي {"error":"..."} — استخرج الرسالة العربية منه
             const raw = error.message || "حدث خطأ من المزود.";
-            // سجل التشخيص في console — بدون المفتاح أبداً
-            if (typeof window !== "undefined") {
-              console.error("[chat] request failed:", { model: settings.model, baseURL: settings.baseURL, message: raw.slice(0, 500) });
-            }
             // الخادم يرجع JSON بشكل {"error":"..."} — جرّب التحليل الكامل أولاً ثم الـ regex
             let friendly = raw;
             try {
