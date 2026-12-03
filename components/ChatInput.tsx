@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { ArrowUp, ImagePlus, Square, X } from "lucide-react";
 import { estimateCostUSD, estimateTokens, formatCost } from "@/lib/tokens";
-import type { MessageAttachment } from "@/lib/types";
+import type { AgentSettings, MessageAttachment } from "@/lib/types";
+import ModelPicker from "./ModelPicker";
 
 interface Props {
   value: string;
@@ -19,6 +20,11 @@ interface Props {
   onAddFiles?: (files: FileList) => void;
   onRemoveAttachment?: (index: number) => void;
   attachmentError?: string;
+  /** الإعدادات + منتقي الموديل بجانب زر الصور */
+  settings?: AgentSettings;
+  onSelectModel?: (providerId: string, model: string) => void;
+  onOpenSettings?: () => void;
+  onSettingsChange?: (next: AgentSettings) => void;
 }
 
 export default function ChatInput({
@@ -34,6 +40,10 @@ export default function ChatInput({
   onAddFiles,
   onRemoveAttachment,
   attachmentError,
+  settings,
+  onSelectModel,
+  onOpenSettings,
+  onSettingsChange,
 }: Props) {
   const inputTokens = estimateTokens(value);
   const totalTokens = inputTokens + (systemTokens ?? 0);
@@ -121,6 +131,17 @@ export default function ChatInput({
               }}
             />
           </>
+        )}
+        {settings && onSelectModel && onOpenSettings && (
+          <ModelPicker
+            settings={settings}
+            providerId={settings.activeProviderId}
+            model={settings.model}
+            onSelect={onSelectModel}
+            onAddProvider={onOpenSettings}
+            onSettingsChange={onSettingsChange}
+            disabled={isLoading}
+          />
         )}
         <textarea
           ref={ref}

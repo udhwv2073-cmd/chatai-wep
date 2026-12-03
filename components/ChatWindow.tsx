@@ -24,6 +24,11 @@ interface Props {
   onSaveComparison?: (msgs: { role: "user" | "assistant"; content: string }[]) => void;
   /** يسمّي المحادثة تلقائياً بعد أول رد (يتجاهلها الـ hook إن أعاد المستخدم التسمية يدوياً) */
   onAutoTitle?: (conversationId: string, title: string) => void;
+  /** اختيار مزود/موديل من خانة الكتابة */
+  onSelectModel?: (providerId: string, model: string) => void;
+  /** فتح الإعدادات على تبويب المزودين */
+  onOpenSettings?: () => void;
+  onSettingsChange?: (next: AgentSettings) => void;
 }
 
 const DEFAULT_CARDS = [
@@ -64,7 +69,18 @@ function exportConversationJSON(id: string | null, msgs: { role: string; content
   );
 }
 
-export default function ChatWindow({ conversationId, initialMessages, settings, onMessagesChange, onSaveComparison, onAutoTitle, titleSource }: Props) {
+export default function ChatWindow({
+  conversationId,
+  initialMessages,
+  settings,
+  onMessagesChange,
+  onSaveComparison,
+  onAutoTitle,
+  titleSource,
+  onSelectModel,
+  onOpenSettings,
+  onSettingsChange,
+}: Props) {
   const onAutoTitleRef = useRef(onAutoTitle);
   onAutoTitleRef.current = onAutoTitle;
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -408,7 +424,12 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
             ⚖️ وضع المقارنة مفعّل — عودة للدردشة
           </button>
         </div>
-        <CompareView settings={settings} onSave={onSaveComparison} />
+        <CompareView
+          settings={settings}
+          onSave={onSaveComparison}
+          onSettingsChange={onSettingsChange}
+          onOpenSettings={onOpenSettings}
+        />
       </div>
     );
   }
@@ -684,6 +705,10 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
           onAddFiles={addFiles}
           onRemoveAttachment={(i) => setAttachments((prev) => prev.filter((_, idx) => idx !== i))}
           attachmentError={attachmentError}
+          settings={settings}
+          onSelectModel={onSelectModel}
+          onOpenSettings={onOpenSettings}
+          onSettingsChange={onSettingsChange}
         />
       </div>
     </div>

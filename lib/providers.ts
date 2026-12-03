@@ -197,6 +197,24 @@ export function shortModelName(model: string): string {
   return base.replace(/:free$/i, "") || model;
 }
 
+/** اتصال مزود محدد — تُستخدم في أعمدة المقارنة التي لكل منها مزودها */
+export function connectionFor(
+  settings: AgentSettings,
+  providerId: string,
+  model: string
+): { baseURL: string; apiKey: string; model: string; providerId: string } {
+  const cfg = settings.providers?.[providerId];
+  if (!cfg) {
+    return { baseURL: "", apiKey: "", model: model || settings.model || "", providerId };
+  }
+  return {
+    baseURL: cfg.baseURL,
+    apiKey: cfg.apiKey,
+    model: model || getPreset(providerId)?.defaultModel || "",
+    providerId,
+  };
+}
+
 /**
  * اتصال المزود النشط — يستخدمه useChat وطلب العنوان والمقارنة.
  * إن كان معرّف المزود غير موجود (بيانات قديمة/تالفة) يعود لافتراضي آمن.
@@ -207,17 +225,7 @@ export function getActiveConnection(settings: AgentSettings): {
   model: string;
   providerId: string;
 } {
-  const id = settings.activeProviderId;
-  const cfg = settings.providers?.[id];
-  if (!cfg) {
-    return { baseURL: "", apiKey: "", model: settings.model || "", providerId: id };
-  }
-  return {
-    baseURL: cfg.baseURL,
-    apiKey: cfg.apiKey,
-    model: settings.model || getPreset(id)?.defaultModel || "",
-    providerId: id,
-  };
+  return connectionFor(settings, settings.activeProviderId, settings.model);
 }
 
 /** المزودون المتصلون فقط — لشرائح المنتقي */

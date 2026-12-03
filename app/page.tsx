@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import ChatWindow from "@/components/ChatWindow";
-import SettingsModal from "@/components/SettingsModal";
+import SettingsModal, { SettingsTab } from "@/components/SettingsModal";
 import { useConversations, resolveTitleSource } from "@/hooks/useConversations";
 import { AgentSettings, DEFAULT_SETTINGS, ChatMessage } from "@/lib/types";
 import { loadSettings, saveSettings } from "@/lib/settings";
@@ -11,6 +11,7 @@ import { loadSettings, saveSettings } from "@/lib/settings";
 export default function Home() {
   const [settings, setSettings] = useState<AgentSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("providers");
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   useEffect(() => {
@@ -25,6 +26,28 @@ export default function Home() {
   const handleSaveSettings = useCallback((s: AgentSettings) => {
     setSettings(s);
     saveSettings(s);
+  }, []);
+
+  const openSettings = useCallback((tab: SettingsTab = "providers") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
+
+  /** اختيار مزود/موديل من خانة الكتابة — يُحفظ فوراً ويُضاف لآخر الاختيارات */
+  const handleSelectModel = useCallback((providerId: string, model: string) => {
+    setSettings((prev) => {
+      const next: AgentSettings = {
+        ...prev,
+        activeProviderId: providerId,
+        model,
+        recentModels: [
+          { providerId, model },
+          ...(prev.recentModels ?? []).filter((r) => !(r.providerId === providerId && r.model === model)),
+        ].slice(0, 5),
+      };
+      saveSettings(next);
+      return next;
+    });
   }, []);
 
   const handleMessagesChange = useCallback(
@@ -110,7 +133,7 @@ export default function Home() {
         onRename={renameConversation}
         onTogglePin={togglePin}
         onSetFolder={setConversationFolder}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => openSettings("providers")}
       />
 
       <main className="flex-1 flex flex-col min-w-0">
@@ -140,6 +163,9 @@ export default function Home() {
             onSaveComparison={handleSaveComparison}
             onAutoTitle={handleAutoTitle}
             titleSource={active ? resolveTitleSource(active) : undefined}
+            onSelectModel={handleSelectModel}
+            onOpenSettings={() => openSettings("providers")}
+            onSettingsChange={handleSaveSettings}
           />
         )}
       </main>
@@ -147,6 +173,7 @@ export default function Home() {
       <SettingsModal
         open={settingsOpen}
         initial={settings}
+        initialTab={settingsTab}
         onClose={() => setSettingsOpen(false)}
         onSave={handleSaveSettings}
       />

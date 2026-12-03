@@ -5,41 +5,52 @@ import { useChat } from "ai/react";
 import { Send, Square } from "lucide-react";
 import MessageBubble from "./MessageBubble";
 import { AgentSettings } from "@/lib/types";
-import { getActiveConnection } from "@/lib/providers";
+import { connectionFor } from "@/lib/providers";
+import ModelPicker from "./ModelPicker";
 
 interface Props {
   settings: AgentSettings;
   onSave?: (msgs: { role: "user" | "assistant"; content: string }[]) => void;
+  /** كل عمود يختار مزوداً وموديلاً مستقلاً */
+  onSettingsChange?: (next: AgentSettings) => void;
+  onOpenSettings?: () => void;
 }
 
-export default function CompareView({ settings, onSave }: Props) {
-  const conn = getActiveConnection(settings);
-  const [modelA, setModelA] = useState(settings.model);
-  const [modelB, setModelB] = useState(settings.model);
+interface Column {
+  providerId: string;
+  model: string;
+}
+
+export default function CompareView({ settings, onSave, onSettingsChange, onOpenSettings }: Props) {
+  const [colA, setColA] = useState<Column>({ providerId: settings.activeProviderId, model: settings.model });
+  const [colB, setColB] = useState<Column>({ providerId: settings.activeProviderId, model: settings.model });
   const [prompt, setPrompt] = useState("");
+
+  const connA = connectionFor(settings, colA.providerId, colA.model);
+  const connB = connectionFor(settings, colB.providerId, colB.model);
 
   const bodyA = useMemo(
     () => ({
-      baseURL: conn.baseURL,
-      apiKey: conn.apiKey,
-      model: modelA.trim() || settings.model,
+      baseURL: connA.baseURL,
+      apiKey: connA.apiKey,
+      model: connA.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
     }),
-    [conn.baseURL, conn.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelA]
+    [connA.baseURL, connA.apiKey, connA.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
   );
 
   const bodyB = useMemo(
     () => ({
-      baseURL: conn.baseURL,
-      apiKey: conn.apiKey,
-      model: modelB.trim() || settings.model,
+      baseURL: connB.baseURL,
+      apiKey: connB.apiKey,
+      model: connB.model,
       systemPrompt: settings.systemPrompt,
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
     }),
-    [conn.baseURL, conn.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens, modelB]
+    [connB.baseURL, connB.apiKey, connB.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
   );
 
   const chatA = useChat({
@@ -80,7 +91,7 @@ export default function CompareView({ settings, onSave }: Props) {
       const b = chatB.messages[i];
       if (a) out.push({ role: a.role as "user" | "assistant", content: a.content });
       if (b && b.role === "assistant") {
-        out.push({ role: "assistant", content: `**الموديل ب (${modelB || settings.model}):**\n\n${b.content}` });
+        out.push({ role: "assistant", content: `**الموديل ب (${connB.model}):**\n\n${b.content}` });
       } else if (b && b.role === "user" && (!a || a.role !== "user")) {
         out.push({ role: "user", content: b.content });
       }
@@ -109,8 +120,8 @@ export default function CompareView({ settings, onSave }: Props) {
 
   const renderColumn = (
     title: string,
-    model: string,
-    setModel: (v: string) => void,
+    col: Column,
+    setCol: (v: Column) => void,
     chat: typeof chatA
   ) => (
     <div className="flex-1 min-w-0 flex flex-col rounded-2xl border border-zinc-300 dark:border-white/15 overflow-hidden">
@@ -128,13 +139,14 @@ export default function CompareView({ settings, onSave }: Props) {
             </button>
           )}
         </div>
-        <input
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-          aria-label={title}
-          dir="ltr"
-          placeholder="model-id"
-          className="w-full text-[13px] font-mono rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"
+        <ModelPicker
+          settings={settings}
+          providerId={col.providerId}
+          model={col.model}
+          onSelect={(providerId, model) => setCol({ providerId, model })}
+          onAddProvider={() => onOpenSettings?.()}
+          onSettingsChange={onSettingsChange}
+          disabled={loading}
         />
       </div>
                         <div className="flex-1 overflow-y-auto p-3 space-y-4 min-h-[200px] max-h-[50vh]">
@@ -162,11 +174,11 @@ export default function CompareView({ settings, onSave }: Props) {
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-4xl mx-auto px-4 py-4 space-y-3">
           <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-6">
-            نفس السؤال يُرسل للموديلين معاً عبر نفس المزود وإعدادات الحرارة — المفيد لاختيار الأفضل قبل التثبيت.
+            نفس السؤال يُرسل للموديلين معاً — اختر لكل عمود مزوده وموديله. مفيد لاختيار الأفضل قبل التثبيت.
           </p>
           <div className="flex flex-col md:flex-row gap-3">
-            {renderColumn("الموديل أ", modelA, setModelA, chatA)}
-            {renderColumn("الموديل ب", modelB, setModelB, chatB)}
+            {renderColumn("الموديل أ", colA, setColA, chatA)}
+            {renderColumn("الموديل ب", colB, setColB, chatB)}
           </div>
           {hasResult && (
             <div className="flex flex-wrap gap-2">
@@ -185,8 +197,8 @@ export default function CompareView({ settings, onSave }: Props) {
                   for (let i = 0; i < maxLen; i++) {
                     const a = chatA.messages[i];
                     const b = chatB.messages[i];
-                    if (a) lines.push(a.role === "user" ? `## 🙋 السؤال\n\n${a.content}` : `## 🅰️ ${modelA || "الموديل أ"}\n\n${a.content}`);
-                    if (b && b.role === "assistant") lines.push(`## 🅱️ ${modelB || "الموديل ب"}\n\n${b.content}`);
+                    if (a) lines.push(a.role === "user" ? `## 🙋 السؤال\n\n${a.content}` : `## 🅰️ ${connA.model || "الموديل أ"}\n\n${a.content}`);
+                    if (b && b.role === "assistant") lines.push(`## 🅱️ ${connB.model || "الموديل ب"}\n\n${b.content}`);
                   }
                   const blob = new Blob([`# مقارنة موديلين\n\n${lines.join("\n\n---\n\n")}\n`], { type: "text/markdown;charset=utf-8" });
                   const url = URL.createObjectURL(blob);
