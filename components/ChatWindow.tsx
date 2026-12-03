@@ -506,6 +506,13 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
         </div>
       </div>
 
+      {messages.length >= 80 && messages.length < 100 && (
+        <div className="px-4 max-w-3xl mx-auto w-full" dir="rtl">
+          <p className="text-[12px] leading-6 rounded-xl px-3 py-2 border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300" role="status">
+            ⚠️ محادثة طويلة ({messages.length} رسالة) — قد ترتفع التكلفة وتضيع الدقة. يُفضّل بدء محادثة جديدة ونسخ الخلاصة إليها.
+          </p>
+        </div>
+      )}
       {/* الإدخال */}
       <div className="p-4 pt-1">
         <ChatInput

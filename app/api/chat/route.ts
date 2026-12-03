@@ -169,6 +169,11 @@ function friendlyError(status: number, raw: string): string {
 }
 
 export async function POST(req: Request) {
+  // حدّ إجمالي لحجم الطلب (الصور data URLs قد تصل ~12MB) — ارفض المبكر قبل التحليل
+  const contentLength = req.headers.get("content-length");
+  if (contentLength && parseInt(contentLength, 10) > 15 * 1024 * 1024) {
+    return new Response("حجم الطلب كبير جداً (الحد 15MB) — قلل عدد/حجم المرفقات.", { status: 413 });
+  }
   let parsed: ChatRequestBody;
   try {
     parsed = (await req.json()) as ChatRequestBody;

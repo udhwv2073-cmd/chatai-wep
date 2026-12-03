@@ -74,7 +74,7 @@ footer{margin:30px 0;color:var(--muted);font-size:12.5px;text-align:center}
 <tr><td><span class="pill bad">P0 حرج</span></td><td><b>تصدير/استيراد المحادثات</b></td><td>لا يوجد Export (MD/JSON/PDF) ولا استيراد — المستخدم سجين المتصفح. أضف زر تصدير في <code>Sidebar</code> و<code>MessageBubble</code>.</td></tr>
 <tr><td><span class="pill bad">P0 حرج</span></td><td><b>نسخ احتياطي وتحذير الحصة</b></td><td>LocalStorage ~5MB بلا تحذير امتلاء ولا زر «تنزيل نسخة». أي مسح للمتصفح = فقدان كل شيء. أضف <code>storage.estimate()</code> وتنبيه + زر Backup.</td></tr>
 <tr><td><span class="pill bad">P0 حرج</span></td><td><b>إعادة توليد رسالة المستخدم لا تُعيد الإرسال</b></td><td>في <code>ChatWindow onEditUser</code> التعديل يغيّر النص محلياً فقط ولا يستدعي <code>reload()</code> — المستخدم يظن أن الرد تحدّث. إما <code>setMessages + reload</code> أو زر «حفظ وإعادة».</td></tr>
-<tr><td><span class="pill ok">تم ✅</span></td><td><b>إرفاق صور</b></td><td>مضاف: زر 📎 + ضغط تلقائي (1280px JPEG) + حدّ 3 صور/رسالة + <code>experimental_attachments</code> + عرض الصور في الفقاعة + حفظها مع المحادثة. PDF لسه ناقص.</td></tr>
+<tr><td><span class="pill ok">تم ✅</span></td><td><b>إرفاق صور وملفات نصية</b></td><td>مضاف: زر 📎 + ضغط صور تلقائي (1280px JPEG) + ملفات نصية (.txt/.md/.json/.csv حتى 200KB تُضمَّن في نص الرسالة) + حدّ 3 مرفقات/رسالة + عرض في الفقاعة + حفظ مع المحادثة. PDF لسه ناقص.</td></tr>
 <tr><td><span class="pill warn">P1 مهم</span></td><td><b>إعادة المحاولة لا تعمل للوكلاء أحياناً</b></td><td>زر الخطأ يستدعي <code>reload()</code> وهو ممتاز للستريم، لكن مسار <code>isCustomAgentURL</code> يُرجع Response عادياً — تأكد من اختباره مع n8n حقيقي.</td></tr>
 <tr><td><span class="pill ok">تم ✅</span></td><td><b>بحث داخل الرسائل المفتوحة</b></td><td>مضاف: Ctrl+F أو زر «بحث» + عدّاد <code>n/m</code> + تنقل بـ Enter/الأسهم + تمرير وتمييز الرسالة المطابقة.</td></tr>
 <tr><td><span class="pill info">P2 لاحقاً</span></td><td><b>مزامنة سحابية / حسابات</b></td><td>متوقع — البنية جاهزة (<code>ApiChatRepository</code> معلّق كمثال). يحتاج Auth.js + Postgres + حماية <code>/api/chat</code> بالجلسة.</td></tr>
@@ -82,11 +82,11 @@ footer{margin:30px 0;color:var(--muted);font-size:12.5px;text-align:center}
 
 <h2 class="sec">3) 🔧 ماذا نحسّن (جودة وتجربة)</h2>
 <div class="grid">
-<div class="card"><h3>1. المقارنة تُنسى</h3><p>أُضيف زر «💾 حفظ المقارنة كمحادثة». المتبقي: تصدير العمودين كـ MD منفصلين وزر نسخ لكل عمود.</p></div>
+<div class="card"><h3>1. المقارنة تُنسى</h3><p>تم ✅: زر «💾 حفظ المقارنة كمحادثة» + «⬇️ تصدير المقارنة MD» + «📋 نسخ العمود» لكل عمود.</p></div>
 <div class="card"><h3>2. التكلفة تقديرية وقد تضلل</h3><p><code>PRICE_PER_1K</code> يغطي ~8 أنماط فقط ويرجع <code>null</code> للبقية. اربطه بقائمة أسعار تُحدّث أو اعرض «تقدير الإدخال فقط». لا تستخدمه للفوترة أبداً.</p></div>
-<div class="card"><h3>3. أزرار صغيرة على الجوال</h3><p>أزرار التعديل/الحذف <code>13px</code> وتظهر عند hover فقط — على اللمس صعبة. اجعلها دائماً ظاهرة على <code>md:hidden</code> وكبّر منطقة اللمس لـ 36px.</p></div>
+<div class="card"><h3>3. أزرار صغيرة على الجوال</h3><p>تم جزئياً ✅: أزرار التقييم 👍👎 بمنطقة لمس 32px، ونسخ/إعادة توليد بارتفاع 32px. المتبقي: أزرار التعديل/الحذف في الشريط الجانبي.</p></div>
 <div class="card"><h3>4. زر Free هش</h3><p>كشف المجانية يعتمد على <code>:free</code> فقط + استثناء واحد. OpenRouter يغيّر التسمية أحياناً. أضف كشف <code>free</code> ككلمة مستقلة + عدّ مجاني/مدفوع.</p></div>
-<div class="card"><h3>5. معالجة الحالات الحدية</h3><p>رسالة فارغة من الوكيل تُرجع 502 بنص مفيد — ممتاز. لكن <code>messages &gt; 100</code> تُرفض بلا تقسيم. أضف تحذير «محادثة طويلة — ابدأ جديدة» عند 80 رسالة.</p></div>
+<div class="card"><h3>5. معالجة الحالات الحدية</h3><p>تم ✅: تحذير «محادثة طويلة» عند 80 رسالة + حدّ إجمالي 15MB لحجم الطلب (413) بجانب حدود الصور.</p></div>
 <div class="card"><h3>6. الأداء</h3><p>لا توجد <code>virtualization</code> للقوائم الطويلة (300 موديل + مئات المحادثات). أضف <code>react-virtuoso</code> لاحقاً فقط إذا تجاوزت القائمة 500 عنصر — حالياً كافٍ.</p></div>
 </div>
 
@@ -116,6 +116,7 @@ footer{margin:30px 0;color:var(--muted);font-size:12.5px;text-align:center}
 <tr><td>✅</td><td>زر تصدير محادثة (MD/JSON) + نسخة احتياطية واستيراد</td><td><code>Sidebar.tsx / lib/storage.ts</code></td></tr>
 <tr><td>✅</td><td>تحذير امتلاء التخزين عند 80%</td><td><code>lib/storage.ts</code></td></tr>
 <tr><td>✅</td><td>إرفاق صور + بحث داخل المحادثة + حفظ المقارنة</td><td><code>lib/images.ts / ChatWindow.tsx / CompareView.tsx</code></td></tr>
+<tr><td>✅</td><td>مرفقات نصية (.txt/.md/.json/.csv) + تصدير المقارنة MD + نسخ العمود + تقييم 👍👎 + تحذير محادثة طويلة + حدّ 15MB للطلب</td><td><code>lib/images.ts / lib/feedback.ts / ChatWindow.tsx / CompareView.tsx / MessageBubble.tsx / app/api/chat/route.ts</code></td></tr>
 <tr><td>☐</td><td>صفحة <code>/share/[id]</code> للقراءة فقط (لاحقاً)</td><td>جديد</td></tr>
 <tr><td>☐</td><td>اختبار <code>npm run build</code> + تجربة <code>localhost:3002</code> على نهاري/ليلي/جوال</td><td>يدوي</td></tr>
 </table>

@@ -194,7 +194,7 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
               onClick={handleCopy}
               aria-label={copied ? "تم نسخ الرد" : "نسخ الرد"}
               title="نسخ"
-              className="flex items-center gap-1 text-xs px-2 py-1 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
+              className="flex items-center gap-1 text-xs px-2 py-1 rounded-md min-h-8 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
               {copied ? "تم النسخ" : "نسخ"}
@@ -204,7 +204,7 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
                 onClick={onRegenerate}
                 aria-label="إعادة توليد الرد"
                 title="إعادة توليد"
-                className="flex items-center gap-1 text-xs px-2 py-1 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
+                className="flex items-center gap-1 text-xs px-2 py-1 rounded-md min-h-8 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400"
               >
                 <RotateCw size={13} />
                 إعادة توليد
@@ -217,7 +217,7 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
                 aria-pressed={feedback === 1}
                 title="مفيد 👍"
                 className={cn(
-                  "p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10",
+                  "min-w-8 min-h-8 flex items-center justify-center rounded-md hover:bg-zinc-200 dark:hover:bg-white/10",
                   feedback === 1 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
                 )}
               >
@@ -229,7 +229,7 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
                 aria-pressed={feedback === -1}
                 title="غير مفيد 👎"
                 className={cn(
-                  "p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10",
+                  "min-w-8 min-h-8 flex items-center justify-center rounded-md hover:bg-zinc-200 dark:hover:bg-white/10",
                   feedback === -1 ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"
                 )}
               >

@@ -86,6 +86,23 @@ export default function CompareView({ settings, onSave }: Props) {
 
   const hasResult = chatA.messages.some((m) => m.role === "assistant") || chatB.messages.some((m) => m.role === "assistant");
 
+  const copyColumn = async (chat: typeof chatA) => {
+    const text = chat.messages.map((m) => (m.role === "user" ? `السؤال: ${m.content}` : m.content)).join("\n\n---\n\n");
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+  };
+
   const renderColumn = (
     title: string,
     model: string,
@@ -94,7 +111,19 @@ export default function CompareView({ settings, onSave }: Props) {
   ) => (
     <div className="flex-1 min-w-0 flex flex-col rounded-2xl border border-zinc-300 dark:border-white/15 overflow-hidden">
       <div className="p-2 border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/5">
-        <label className="block text-[11px] text-zinc-600 dark:text-zinc-400 mb-1">{title}</label>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <label className="block text-[11px] text-zinc-600 dark:text-zinc-400">{title}</label>
+          {chat.messages.length > 0 && (
+            <button
+              onClick={() => copyColumn(chat)}
+              title="نسخ ردود هذا العمود"
+              aria-label={`نسخ ردود ${title}`}
+              className="text-[11px] px-2 py-1 rounded-md border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10"
+            >
+              📋 نسخ العمود
+            </button>
+          )}
+        </div>
         <input
           value={model}
           onChange={(e) => setModel(e.target.value)}
@@ -104,7 +133,7 @@ export default function CompareView({ settings, onSave }: Props) {
           className="w-full text-[13px] font-mono rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent px-2 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500"
         />
       </div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-4 min-h-[200px] max-h-[50vh]">
+                        <div className="flex-1 overflow-y-auto p-3 space-y-4 min-h-[200px] max-h-[50vh]">
         {chat.messages.length === 0 && !chat.error && (
           <p className="text-xs text-zinc-500 text-center mt-6">بانتظار أول سؤال…</p>
         )}
