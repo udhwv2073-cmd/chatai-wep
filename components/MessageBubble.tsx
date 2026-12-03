@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Check, Copy, Pencil, RotateCw } from "lucide-react";
+import { Bot, Check, Copy, Pencil, RotateCw, ThumbsUp, ThumbsDown } from "lucide-react";
 import Markdown from "./Markdown";
 import { isArabic, cn } from "@/lib/utils";
+import { getFeedback, setFeedback, type FeedbackValue } from "@/lib/feedback";
 import type { MessageAttachment } from "@/lib/types";
 
 export interface UIMessage {
@@ -26,19 +27,30 @@ function Attachments({ items }: { items?: MessageAttachment[] }) {
   if (!items?.length) return null;
   return (
     <div className="flex flex-wrap gap-2 mb-2">
-      {items.map((a, i) => (
-        <a
-          key={`${a.name}-${i}`}
-          href={a.url}
-          target="_blank"
-          rel="noreferrer noopener"
-          title={a.name}
-          className="block rounded-lg overflow-hidden border border-zinc-300 dark:border-white/15 hover:opacity-90"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={a.url} alt={a.name} className="h-28 w-28 object-cover" />
-        </a>
-      ))}
+      {items.map((a, i) =>
+        a.url ? (
+          <a
+            key={`${a.name}-${i}`}
+            href={a.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={a.name}
+            className="block rounded-lg overflow-hidden border border-zinc-300 dark:border-white/15 hover:opacity-90"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={a.url} alt={a.name} className="h-28 w-28 object-cover" />
+          </a>
+        ) : (
+          <span
+            key={`${a.name}-${i}`}
+            title={a.text ? `${a.name}\n\n${a.text.slice(0, 500)}` : a.name}
+            className="inline-flex items-center gap-1.5 text-xs max-w-[220px] truncate rounded-lg border border-zinc-300 dark:border-white/15 bg-zinc-50 dark:bg-white/5 px-2.5 py-1.5"
+            dir="auto"
+          >
+            📄 <span className="truncate font-medium">{a.name}</span>
+          </span>
+        )
+      )}
     </div>
   );
 }
@@ -67,6 +79,13 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
+  const [feedback, setFeedbackState] = useState<FeedbackValue | null>(() => getFeedback(message.id));
+
+  const vote = (v: FeedbackValue) => {
+    const next = feedback === v ? null : v;
+    setFeedbackState(next);
+    setFeedback(message.id, next);
+  };
   const isUser = message.role === "user";
   const rtl = isArabic(editing ? draft : message.content);
 
@@ -191,6 +210,32 @@ export default function MessageBubble({ message, isStreaming, onRegenerate, onEd
                 إعادة توليد
               </button>
             )}
+            <span className="inline-flex items-center gap-0.5 ms-1" role="group" aria-label="قيّم الرد">
+              <button
+                onClick={() => vote(1)}
+                aria-label="رد مفيد"
+                aria-pressed={feedback === 1}
+                title="مفيد 👍"
+                className={cn(
+                  "p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10",
+                  feedback === 1 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
+                )}
+              >
+                <ThumbsUp size={13} fill={feedback === 1 ? "currentColor" : "none"} />
+              </button>
+              <button
+                onClick={() => vote(-1)}
+                aria-label="رد غير مفيد"
+                aria-pressed={feedback === -1}
+                title="غير مفيد 👎"
+                className={cn(
+                  "p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10",
+                  feedback === -1 ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"
+                )}
+              >
+                <ThumbsDown size={13} fill={feedback === -1 ? "currentColor" : "none"} />
+              </button>
+            </span>
           </div>
         )}
       </div>

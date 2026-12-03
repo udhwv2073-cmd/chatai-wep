@@ -10,7 +10,7 @@ import { AgentSettings } from "@/lib/types";
 import { ChatMessage, MessageAttachment } from "@/lib/types";
 import { estimateTokens } from "@/lib/tokens";
 import { addPrompt, loadPrompts, removePrompt, type CustomPrompt } from "@/lib/prompts";
-import { compressImage, MAX_ATTACHMENTS } from "@/lib/images";
+import { compressImage, readTextFile, isTextFile, MAX_ATTACHMENTS } from "@/lib/images";
 
 interface Props {
   conversationId: string | null;
@@ -87,7 +87,7 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     [settings.baseURL, settings.apiKey, settings.model, settings.systemPrompt, settings.temperature, settings.maxTokens]
   );
 
-  const { messages, input, setInput, handleSubmit, isLoading, stop, setMessages, error, reload } = useChat({
+  const { messages, input, setInput, append, isLoading, stop, setMessages, error, reload } = useChat({
     id: conversationId ?? "default",
     api: "/api/chat",
     body,
@@ -160,26 +160,47 @@ export default function ChatWindow({ conversationId, initialMessages, settings, 
     setAttachmentError("");
     const room = MAX_ATTACHMENTS - attachments.length;
     if (room <= 0) {
-      setAttachmentError(`الحد الأقصى ${MAX_ATTACHMENTS} صور في الرسالة الواحدة.`);
+      setAttachmentError(`الحد الأقصى ${MAX_ATTACHMENTS} مرفقات في الرسالة الواحدة.`);
       return;
     }
     const picked = Array.from(files).slice(0, room);
     const results: MessageAttachment[] = [];
     for (const f of picked) {
       try {
-        results.push(await compressImage(f));
+        if (f.type.startsWith("image/")) results.push(await compressImage(f));
+        else if (isTextFile(f)) results.push(await readTextFile(f));
+        else setAttachmentError("نوع الملف غير مدعوم — الصور أو ملفات نصية (.txt/.md/.json/.csv) فقط.");
       } catch (e) {
-        setAttachmentError(e instanceof Error ? e.message : "تعذر إرفاق الصورة.");
+        setAttachmentError(e instanceof Error ? e.message : "تعذر إرفاق الملف.");
       }
     }
     if (results.length) setAttachments((prev) => [...prev, ...results].slice(0, MAX_ATTACHMENTS));
   };
 
-  const send = () => {
+  const send = async () => {
     if ((!input.trim() && attachments.length === 0) || isLoading) return;
     setStickToBottom(true);
-    const opts = attachments.length ? { experimental_attachments: attachments } : undefined;
-    handleSubmit(undefined, opts);
+    const imageAtts = attachments.filter((a) => a.url);
+    const textAtts = attachments.filter((a) => !a.url && a.text);
+    const textBlock = textAtts.map((a) => `\n\n[📄 ${a.name}]:\n${a.text}`).join("");
+    const full = (input.trim() || (textAtts.length ? "اشرح/لخص الملفات المرفقة:" : "")) + textBlock;
+    // نحفظ كل المرفقات للعرض، لكن نرسل الصور فقط كـ attachments (النص مضمَّن في المحتوى)
+    const allAtts = attachments.length ? attachments : undefined;
+    const opts = imageAtts.length ? { experimental_attachments: imageAtts } : undefined;
+    try {
+      await append({ role: "user", content: full }, opts as never);
+      // أرفق بيانات العرض (بما فيها النصية) مع رسالة المستخدم المحفوظة
+      if (allAtts) {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (!last || last.role !== "user") return prev;
+          return [...prev.slice(0, -1), { ...last, experimental_attachments: allAtts } as never];
+        });
+      }
+    } catch {
+      // append يرمي عند فشل الإرسال — يُعرض عبر error من useChat
+    }
+    setInput("");
     setAttachments([]);
     setAttachmentError("");
   };

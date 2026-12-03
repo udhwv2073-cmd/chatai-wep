@@ -135,13 +135,41 @@ export default function CompareView({ settings, onSave }: Props) {
             {renderColumn("الموديل أ", modelA, setModelA, chatA)}
             {renderColumn("الموديل ب", modelB, setModelB, chatB)}
           </div>
-          {onSave && hasResult && (
-            <button
-              onClick={saveComparison}
-              className="text-xs font-semibold px-3 py-1.5 rounded-full border border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
-            >
-              💾 حفظ المقارنة كمحادثة
-            </button>
+          {hasResult && (
+            <div className="flex flex-wrap gap-2">
+              {onSave && (
+                <button
+                  onClick={saveComparison}
+                  className="text-xs font-semibold px-3 py-1.5 rounded-full border border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+                >
+                  💾 حفظ المقارنة كمحادثة
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  const lines: string[] = [];
+                  const maxLen = Math.max(chatA.messages.length, chatB.messages.length);
+                  for (let i = 0; i < maxLen; i++) {
+                    const a = chatA.messages[i];
+                    const b = chatB.messages[i];
+                    if (a) lines.push(a.role === "user" ? `## 🙋 السؤال\n\n${a.content}` : `## 🅰️ ${modelA || "الموديل أ"}\n\n${a.content}`);
+                    if (b && b.role === "assistant") lines.push(`## 🅱️ ${modelB || "الموديل ب"}\n\n${b.content}`);
+                  }
+                  const blob = new Blob([`# مقارنة موديلين\n\n${lines.join("\n\n---\n\n")}\n`], { type: "text/markdown;charset=utf-8" });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = `compare-${new Date().toISOString().slice(0, 10)}.md`;
+                  document.body.appendChild(link);
+                  link.click();
+                  link.remove();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}
+                className="text-xs px-3 py-1.5 rounded-full border border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5"
+              >
+                ⬇️ تصدير المقارنة MD
+              </button>
+            </div>
           )}
         </div>
       </div>

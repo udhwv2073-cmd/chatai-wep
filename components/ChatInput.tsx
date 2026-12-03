@@ -63,13 +63,20 @@ export default function ChatInput({
           {attachments.map((a, i) => (
             <div
               key={`${a.name}-${i}`}
-              className="relative group rounded-xl overflow-hidden border border-zinc-300 dark:border-white/15"
+              className="relative group rounded-xl overflow-hidden border border-zinc-300 dark:border-white/15 flex items-center"
+              title={a.name}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={a.url} alt={a.name} className="h-16 w-16 object-cover" />
+              {a.url ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={a.url} alt={a.name} className="h-16 w-16 object-cover" />
+              ) : (
+                <span className="h-16 px-3 flex items-center gap-1.5 text-xs max-w-[180px] truncate bg-zinc-50 dark:bg-white/5" dir="auto">
+                  📄 <span className="truncate">{a.name}</span>
+                </span>
+              )}
               <button
                 onClick={() => onRemoveAttachment?.(i)}
-                aria-label={`إزالة الصورة ${a.name}`}
+                aria-label={`إزالة المرفق ${a.name}`}
                 title="إزالة"
                 className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-red-600"
               >
@@ -90,8 +97,8 @@ export default function ChatInput({
             <button
               onClick={() => fileRef.current?.click()}
               disabled={isLoading}
-              aria-label="إرفاق صورة"
-              title="إرفاق صورة"
+              aria-label="إرفاق صورة أو ملف نصي"
+              title="إرفاق صورة أو ملف نصي (.txt/.md/.json/.csv)"
               className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30"
             >
               <ImagePlus size={18} />
@@ -99,10 +106,10 @@ export default function ChatInput({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py"
               multiple
               className="hidden"
-              aria-label="اختر صوراً لإرفاقها"
+              aria-label="اختر صوراً أو ملفات نصية لإرفاقها"
               onChange={(e) => {
                 if (e.target.files?.length) onAddFiles(e.target.files);
                 e.target.value = "";

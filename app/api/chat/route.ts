@@ -186,15 +186,29 @@ export async function POST(req: Request) {
   }
 
   // حدّ آمن للصور المرفقة (data URLs) — يمنع تجاوز حدود الخادم
+  // المرفقات النصية تُضمَّن في نص الرسالة (url فارغ) ولا تُحتسب هنا
   let imageCount = 0;
   let totalAttachmentChars = 0;
   for (const m of messages) {
     for (const a of m.experimental_attachments ?? []) {
-      if (!a || typeof a.url !== "string") continue;
+      if (!a || typeof a.url !== "string" || !a.url.startsWith("data:image")) continue;
       imageCount++;
       totalAttachmentChars += a.url.length;
     }
   }
+  // نظّف المرفقات قبل المزود: الصور فقط (النصية مضمَّنة أصلاً في المحتوى)
+  const cleanMessages = messages.map((m) => {
+    const imgs = (m.experimental_attachments ?? []).filter(
+      (a) => a && typeof a.url === "string" && a.url.startsWith("data:image")
+    );
+    if (imgs.length === (m.experimental_attachments ?? []).length) return m;
+    if (!imgs.length) {
+      const { experimental_attachments: _drop, ...rest } = m;
+      void _drop;
+      return rest as UIMessage;
+    }
+    return { ...m, experimental_attachments: imgs };
+  });
   if (imageCount > MAX_IMAGE_ATTACHMENTS) {
     return new Response(`الحد الأقصى ${MAX_IMAGE_ATTACHMENTS} صور مرفقة في الطلب.`, { status: 400 });
   }
@@ -276,7 +290,7 @@ export async function POST(req: Request) {
     const result = streamText({
       model: languageModel,
       system: systemPrompt || undefined,
-      messages,
+      messages: cleanMessages,
       temperature,
       maxTokens,
       // أخطاء الستريم تحدث أثناء القراءة لا لحظة الإنشاء — نحوّلها لرسالة عربية

@@ -4,7 +4,8 @@
 export interface MessageAttachment {
   name: string;
   contentType: string;
-  url: string; // data URL (صورة مضغوطة)
+  url: string; // data URL (صورة مضغوطة) — فارغ للمرفقات النصية
+  text?: string; // محتوى الملفات النصية (مقتطع) — يُضمَّن في نص الرسالة عند الإرسال
 }
 
 export interface ChatMessage {
