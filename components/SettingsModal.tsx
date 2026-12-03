@@ -1,71 +1,97 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, KeyRound, Link2, Bot, SlidersHorizontal, PlugZap, CheckCircle2, XCircle, Loader2, Gift, Search, ListFilter, Sun, Moon, Monitor } from "lucide-react";
+import {
+  X,
+  KeyRound,
+  Link2,
+  SlidersHorizontal,
+  PlugZap,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  Sun,
+  Moon,
+  Monitor,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Trash2,
+  ExternalLink,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import { AgentSettings, ProviderConfig, SYSTEM_TEMPLATES } from "@/lib/types";
-import { PRESETS } from "@/lib/providers";
+import { CUSTOM_PROVIDER_ID, getPreset, isFreeModel, PRESETS, providerLabel } from "@/lib/providers";
+
+export type SettingsTab = "providers" | "appearance" | "advanced";
 
 interface Props {
   open: boolean;
   initial: AgentSettings;
+  /** التبويب الذي يُفتح عليه المودال — يُستخدم من زر اختيار الموديل */
+  initialTab?: SettingsTab;
   onClose: () => void;
   onSave: (s: AgentSettings) => void;
 }
 
-type Tab = "provider" | "model" | "appearance" | "advanced";
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: "provider", label: "المزود" },
-  { id: "model", label: "النموذج" },
+const TABS: { id: SettingsTab; label: string }[] = [
+  { id: "providers", label: "المزودون" },
   { id: "appearance", label: "المظهر" },
   { id: "advanced", label: "متقدم" },
 ];
 
-function isFreeModel(id: string): boolean {
-  const s = id.toLowerCase();
+const EMPTY_CFG: ProviderConfig = { apiKey: "", baseURL: "", status: "untested", models: [] };
+
+function StatusBadge({ status }: { status: ProviderConfig["status"] }) {
+  if (status === "connected") {
+    return (
+      <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+        ✓ متصل
+      </span>
+    );
+  }
+  if (status === "error") {
+    return (
+      <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-500/15 text-red-700 dark:text-red-300">
+        ⚠ خطأ
+      </span>
+    );
+  }
   return (
-    s.endsWith(":free") ||
-    s.endsWith("-free") ||
-    s.endsWith("/free") ||
-    s.endsWith(" free") ||
-    s.startsWith("free-") ||
-    s.includes(":free:") ||
-    s.includes("gemini-flash-1.5-8b")
+    <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/10 text-zinc-600 dark:text-zinc-400">
+      غير مضاف
+    </span>
   );
 }
 
-export default function SettingsModal({ open, initial, onClose, onSave }: Props) {
+export default function SettingsModal({ open, initial, initialTab, onClose, onSave }: Props) {
   const [form, setForm] = useState<AgentSettings>(initial);
-  const [tab, setTab] = useState<Tab>("provider");
-  const [models, setModels] = useState<string[]>([]);
-  const [testing, setTesting] = useState(false);
-  const [testOk, setTestOk] = useState<boolean | null>(null);
-  const [testMsg, setTestMsg] = useState("");
-  const [showFreeOnly, setShowFreeOnly] = useState(false);
-  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? "providers");
+  // بيانات مؤقتة لكل مزود (المفتاح/الرابط) — لا تُحفظ إلا بعد نجاح الاختبار
+  const [drafts, setDrafts] = useState<Record<string, { apiKey?: string; baseURL?: string }>>({});
+  const [cardMsg, setCardMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [showKey, setShowKey] = useState<Record<string, boolean>>({});
   const { theme, setTheme } = useTheme();
 
-  const activeCfg: ProviderConfig =
-    form.providers[form.activeProviderId] ?? { apiKey: "", baseURL: "", status: "untested", models: [] };
-  const patchActive = (patch: Partial<ProviderConfig>) =>
-    setForm((f) => {
-      const cur: ProviderConfig =
-        f.providers[f.activeProviderId] ?? { apiKey: "", baseURL: "", status: "untested", models: [] };
-      return { ...f, providers: { ...f.providers, [f.activeProviderId]: { ...cur, ...patch } } };
-    });
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  const initialTabRef = useRef(initialTab);
+  initialTabRef.current = initialTab;
 
+  // يُعاد الضبط عند كل فتح فقط — لا عند تغيّر `initial` بسبب حفظ داخلي
   useEffect(() => {
-    if (open) {
-      setForm(initial);
-      setTab("provider");
-      setModels([]);
-      setTestOk(null);
-      setTestMsg("");
-      setShowFreeOnly(false);
-      setSearch("");
-    }
-  }, [open, initial]);
+    if (!open) return;
+    setForm(initialRef.current);
+    setTab(initialTabRef.current ?? "providers");
+    setDrafts({});
+    setCardMsg({});
+    setConfirmId(null);
+    setOpenId(null);
+  }, [open]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -104,71 +130,195 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
     };
   }, [open, onClose]);
 
-  const handleBaseURLChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    patchActive({ baseURL: e.target.value });
-    setModels([]);
-    setTestOk(null);
-    setTestMsg("");
-    setShowFreeOnly(false);
+  const cfgOf = (id: string): ProviderConfig => form.providers[id] ?? EMPTY_CFG;
+
+  /** يحفظ الإعدادات فوراً (المزودون لا ينتظرون زر الحفظ) */
+  const persist = (next: AgentSettings) => {
+    setForm(next);
+    onSave(next);
   };
 
-  const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    patchActive({ apiKey: e.target.value });
-    setTestOk(null);
-    setTestMsg("");
-  };
+  const runTest = async (id: string) => {
+    const preset = getPreset(id);
+    const cfg = cfgOf(id);
+    const d = drafts[id] ?? {};
+    const apiKey = (d.apiKey ?? cfg.apiKey ?? "").trim();
+    const baseURL = (id === CUSTOM_PROVIDER_ID ? d.baseURL ?? cfg.baseURL : preset?.baseURL ?? cfg.baseURL ?? "").trim();
 
-  const set =
-    (k: "systemPrompt") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setForm((f) => ({ ...f, [k]: e.target.value }));
+    if (!baseURL) {
+      setCardMsg((m) => ({ ...m, [id]: { ok: false, text: "أدخل Base URL أولاً لهذا المزود." } }));
+      return;
+    }
+    const keyRequired = preset ? preset.needsKey && !preset.local && id !== CUSTOM_PROVIDER_ID : false;
+    if (keyRequired && !apiKey) {
+      setCardMsg((m) => ({ ...m, [id]: { ok: false, text: "أدخل مفتاح API أولاً قبل الاختبار." } }));
+      return;
+    }
 
-  const testConnection = async () => {
-    setTesting(true);
-    setTestOk(null);
-    setTestMsg("");
-    setShowFreeOnly(false);
+    setBusyId(id);
+    setCardMsg((m) => ({ ...m, [id]: { ok: true, text: "" } }));
     try {
       const res = await fetch("/api/models", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseURL: activeCfg.baseURL, apiKey: activeCfg.apiKey }),
+        body: JSON.stringify({ baseURL, apiKey }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as { ok?: boolean; models?: string[]; count?: number; error?: string };
+      const list = Array.isArray(data?.models) ? data.models : [];
+
       if (data?.ok) {
-        const list: string[] = Array.isArray(data.models) ? data.models : [];
-        setModels(list);
-        setTestOk(true);
-        setTestMsg(`تم الربط بنجاح — هذا المزود يعرض ${data.count ?? list.length} موديل`);
-        setTab("model");
+        const prevActive = form.activeProviderId;
+        const activeUsable = form.providers[prevActive]?.status === "connected";
+        let nextActive = prevActive;
+        let nextModel = form.model;
+
+        if (!activeUsable) {
+          nextActive = id;
+          const preferred = preset?.defaultModel ?? "";
+          nextModel = list.includes(preferred)
+            ? preferred
+            : list.find(isFreeModel) ?? list[0] ?? preferred ?? form.model;
+        }
+
+        const next: AgentSettings = {
+          ...form,
+          activeProviderId: nextActive,
+          model: nextModel,
+          providers: {
+            ...form.providers,
+            [id]: { apiKey, baseURL, status: "connected", models: list, modelsFetchedAt: Date.now() },
+          },
+        };
+        persist(next);
+        setDrafts((dCur) => {
+          const cp = { ...dCur };
+          delete cp[id];
+          return cp;
+        });
+        setCardMsg((m) => ({
+          ...m,
+          [id]: { ok: true, text: `✓ تم الاتصال وحفظ المفتاح — ${data.count ?? list.length} موديل متاح` },
+        }));
       } else {
-        setModels([]);
-        setTestOk(false);
-        setTestMsg(data?.error || "فشل الربط — تحقق من Base URL والـ API Key");
+        const text = data?.error || "فشل الاتصال — تحقق من المفتاح والرابط.";
+        const next: AgentSettings = {
+          ...form,
+          providers: {
+            ...form.providers,
+            [id]: {
+              ...cfg,
+              // المفتاح لا يُحفظ عند الفشل — يبقى في الحقل فقط
+              apiKey: cfg.apiKey,
+              baseURL,
+              status: "error",
+              lastError: text,
+              models: cfg.models,
+            },
+          },
+        };
+        persist(next);
+        setCardMsg((m) => ({ ...m, [id]: { ok: false, text } }));
       }
     } catch (err) {
-      setModels([]);
-      setTestOk(false);
-      setTestMsg(err instanceof Error ? `خطأ شبكة: ${err.message}` : "خطأ غير معروف");
+      const text = err instanceof Error ? `خطأ شبكة: ${err.message}` : "خطأ غير معروف";
+      persist({
+        ...form,
+        providers: { ...form.providers, [id]: { ...cfg, baseURL, status: "error", lastError: text } },
+      });
+      setCardMsg((m) => ({ ...m, [id]: { ok: false, text } }));
     } finally {
-      setTesting(false);
+      setBusyId(null);
     }
   };
 
-  const visibleModels = useMemo(() => {
-    let pool = models;
-    if (showFreeOnly) pool = pool.filter(isFreeModel);
-    const q = search.trim().toLowerCase();
-    if (q) pool = pool.filter((m) => m.toLowerCase().includes(q));
-    return pool.slice(0, 300);
-  }, [models, showFreeOnly, search]);
+  const refreshModels = async (id: string) => {
+    const cfg = cfgOf(id);
+    setBusyId(id);
+    setCardMsg((m) => ({ ...m, [id]: { ok: true, text: "" } }));
+    try {
+      const res = await fetch("/api/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseURL: cfg.baseURL, apiKey: cfg.apiKey }),
+      });
+      const data = (await res.json()) as { ok?: boolean; models?: string[]; count?: number; error?: string };
+      const list = Array.isArray(data?.models) ? data.models : [];
+      if (data?.ok) {
+        persist({
+          ...form,
+          providers: {
+            ...form.providers,
+            [id]: { ...cfg, status: "connected", models: list, modelsFetchedAt: Date.now(), lastError: undefined },
+          },
+        });
+        setCardMsg((m) => ({ ...m, [id]: { ok: true, text: `تم التحديث — ${data.count ?? list.length} موديل متاح` } }));
+      } else {
+        const text = data?.error || "تعذر تحديث القائمة.";
+        persist({
+          ...form,
+          providers: {
+            ...form.providers,
+            [id]: { ...cfg, status: "error", lastError: text, models: [] },
+          },
+        });
+        setCardMsg((m) => ({ ...m, [id]: { ok: false, text } }));
+      }
+    } catch (err) {
+      const text = err instanceof Error ? `خطأ شبكة: ${err.message}` : "خطأ غير معروف";
+      setCardMsg((m) => ({ ...m, [id]: { ok: false, text } }));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
-  const freeCount = useMemo(() => models.filter(isFreeModel).length, [models]);
+  const removeKey = (id: string) => {
+    const preset = getPreset(id);
+    const cfg = cfgOf(id);
+    const providers: Record<string, ProviderConfig> = {
+      ...form.providers,
+      [id]: {
+        apiKey: "",
+        baseURL: cfg.baseURL || preset?.baseURL || "",
+        status: "untested",
+        models: [],
+      },
+    };
+    let nextActive = form.activeProviderId;
+    let nextModel = form.model;
+    if (nextActive === id) {
+      const other = Object.entries(providers).find(([pid, c]) => pid !== id && c.status === "connected");
+      if (other) {
+        nextActive = other[0];
+        nextModel = other[1].models.includes(form.model)
+          ? form.model
+          : other[1].models[0] ?? getPreset(other[0])?.defaultModel ?? form.model;
+      }
+    }
+    setConfirmId(null);
+    setDrafts((d) => {
+      const cp = { ...d };
+      delete cp[id];
+      return cp;
+    });
+    setCardMsg((m) => {
+      const cp = { ...m };
+      delete cp[id];
+      return cp;
+    });
+    persist({ ...form, activeProviderId: nextActive, model: nextModel, providers });
+  };
+
+  // المتصلون أولاً، ثم الباقي بترتيب القائمة
+  const orderedPresets = useMemo(() => {
+    const rank = (id: string) => (form.providers[id]?.status === "connected" ? 0 : 1);
+    return [...PRESETS].sort((a, b) => rank(a.id) - rank(b.id));
+  }, [form.providers]);
 
   if (!open) return null;
 
-  const norm = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
-  const activePreset = PRESETS.find((p) => norm(p.baseURL) === norm(activeCfg.baseURL))?.id;
-  const modelNotInList = models.length > 0 && form.model.trim() !== "" && !models.includes(form.model.trim());
+  const set =
+    (k: "systemPrompt") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
     <div
@@ -181,7 +331,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
         role="dialog"
         aria-modal="true"
         aria-label="الإعدادات"
-        className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#2f2f2f] shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-xl h-[min(92vh,640px)] rounded-2xl bg-white dark:bg-[#2f2f2f] shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-white/10 shrink-0">
@@ -216,189 +366,202 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
           ))}
         </div>
 
-        <div className="px-5 py-4 space-y-5 overflow-y-auto">
-          {tab === "provider" && (
-            <>
-              <section>
-                <p className="text-[13px] font-semibold mb-2">اختر المزود</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto p-0.5">
-                  {PRESETS.map((p) => {
-                    const active = activePreset === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        onClick={() => {
-                          patchActive({ baseURL: p.baseURL });
-                          setForm((f) => ({ ...f, activeProviderId: p.id, model: p.defaultModel }));
-                          setModels([]);
-                          setTestOk(null);
-                          setTestMsg("");
-                          setShowFreeOnly(false);
-                        }}
-                        className={`text-xs px-2.5 py-2 rounded-xl border transition truncate ${
-                          active
-                            ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
-                            : "border-zinc-300 dark:border-white/15 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400"
-                        }`}
-                        title={p.baseURL}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
+        <div className="flex-1 min-h-0 px-5 py-4 overflow-y-auto">
+          {tab === "providers" && (
+            <div className="space-y-2.5">
+              <p className="text-[12px] leading-5 text-zinc-600 dark:text-zinc-400">
+                لكل مزود مفتاحه الخاص. اختبار الاتصال يجلب الموديلات الفعلية ويحفظ المفتاح فوراً — بدون زر حفظ.
+              </p>
 
-              <section className="space-y-3">
-                <p className="text-[13px] font-semibold">بيانات الربط</p>
-                <label className="block">
-                  <span className="flex items-center gap-1.5 text-[13px] font-medium mb-1.5">
-                    <Link2 size={14} className="text-zinc-500 dark:text-zinc-400" /> Base URL
-                  </span>
-                  <input
-                    value={activeCfg.baseURL}
-                    onChange={handleBaseURLChange}
-                    placeholder="https://api.openai.com/v1"
-                    dir="ltr"
-                    className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </label>
-                <label className="block">
-                  <span className="flex items-center gap-1.5 text-[13px] font-medium mb-1.5">
-                    <KeyRound size={14} className="text-zinc-500 dark:text-zinc-400" /> API Key
-                  </span>
-                  <input
-                    type="password"
-                    value={activeCfg.apiKey}
-                    onChange={handleApiKeyChange}
-                    placeholder="sk-..."
-                    dir="ltr"
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <span className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1 block">
-                    يُحفظ في متصفحك فقط ويُرسل عبر الـ Backend إلى المزود — لا يظهر في اللوجات.
-                  </span>
-                </label>
-                <button
-                  onClick={testConnection}
-                  disabled={testing || !activeCfg.baseURL.trim()}
-                  className="w-full flex items-center justify-center gap-1.5 text-sm font-semibold px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition disabled:opacity-50"
-                >
-                  {testing ? <Loader2 size={15} className="animate-spin" /> : <PlugZap size={15} />}
-                  {testing ? "جاري اختبار الربط الحقيقي..." : "اختبار الربط وجلب الموديلات"}
-                </button>
-                {testOk !== null && (
-                  <div
-                    role={testOk ? "status" : "alert"}
-                    className={`flex items-start gap-2 text-[13px] rounded-xl px-3 py-2.5 border ${
-                      testOk
-                        ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
-                        : "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300"
+              {orderedPresets.map((p) => {
+                const cfg = form.providers[p.id];
+                const status: ProviderConfig["status"] = cfg?.status ?? "untested";
+                const isOpen = openId === p.id;
+                const busy = busyId === p.id;
+                const msg = cardMsg[p.id];
+                const effectiveBaseURL = p.id === CUSTOM_PROVIDER_ID ? drafts[p.id]?.baseURL ?? cfg?.baseURL ?? "" : p.baseURL;
+                const keyValue = drafts[p.id]?.apiKey ?? cfg?.apiKey ?? "";
+                const isActive = form.activeProviderId === p.id && status === "connected";
+
+                return (
+                  <section
+                    key={p.id}
+                    className={`rounded-xl border overflow-hidden ${
+                      isOpen
+                        ? "border-emerald-500/60"
+                        : "border-zinc-200 dark:border-white/10"
                     }`}
                   >
-                    {testOk ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <XCircle size={16} className="mt-0.5 shrink-0" />}
-                    <span className="leading-5 break-words">{testMsg}</span>
-                  </div>
-                )}
-              </section>
-            </>
-          )}
-
-          {tab === "model" && (
-            <>
-              <section className="rounded-xl border border-zinc-200 dark:border-white/10 overflow-hidden">
-                <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-zinc-50 dark:bg-white/5 border-b border-zinc-200 dark:border-white/10">
-                  <span className="flex items-center gap-1.5 text-[13px] font-semibold">
-                    <Bot size={15} className="text-zinc-500 dark:text-zinc-400" />
-                    موديلات هذا المزود
-                    {models.length > 0 && <span className="text-zinc-500 dark:text-zinc-400 font-normal">({visibleModels.length} / {models.length})</span>}
-                  </span>
-                  {models.length > 0 && (
                     <button
-                      onClick={() => setShowFreeOnly((v) => !v)}
-                      className={`flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full border transition shrink-0 ${
-                        showFreeOnly
-                          ? "bg-emerald-600 text-white border-emerald-600"
-                          : "border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
-                      }`}
+                      onClick={() => {
+                        setOpenId(isOpen ? null : p.id);
+                        setConfirmId(null);
+                      }}
+                      aria-expanded={isOpen}
+                      className="w-full flex items-center gap-2 px-3 py-2.5 text-start hover:bg-zinc-50 dark:hover:bg-white/5"
                     >
-                      <Gift size={13} />
-                      Free{freeCount > 0 ? ` (${freeCount})` : ""}
+                      <ChevronDown
+                        size={15}
+                        className={`shrink-0 text-zinc-500 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                      />
+                      <span className="text-[13px] font-semibold truncate flex-1">
+                        {p.label}
+                        {isActive && <span className="text-[11px] font-normal text-emerald-600 dark:text-emerald-400"> · النشط</span>}
+                      </span>
+                      <StatusBadge status={status} />
                     </button>
-                  )}
-                </div>
-                <div className="p-3 space-y-2" dir="ltr">
-                  <div className="relative">
-                    <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                    <input
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder={showFreeOnly ? "ابحث في المجانية..." : "ابحث في موديلات هذا المزود..."}
-                      aria-label="بحث في الموديلات"
-                      dir="rtl"
-                      className="w-full rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent pr-9 pl-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                  <div className="max-h-52 overflow-y-auto space-y-1">
-                    {models.length === 0 ? (
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 text-center py-6 leading-5" dir="rtl">
-                        {testing ? "جاري الجلب من المزود..." : "لا توجد قائمة بعد — ارجع لتبويب المزود واضغط اختبار الربط."}
-                      </p>
-                    ) : visibleModels.length === 0 ? (
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 text-center py-6 leading-5 flex flex-col items-center gap-2" dir="rtl">
-                        <ListFilter size={18} className="text-zinc-400" />
-                        {showFreeOnly
-                          ? "هذا المزود لا يعرض موديلات مجانية — أطفئ فلتر Free لعرض الكل."
-                          : "لا توجد موديلات مطابقة لبحثك."}
-                      </p>
-                    ) : (
-                      visibleModels.map((m) => (
-                        <button
-                          key={m}
-                          onClick={() => setForm((f) => ({ ...f, model: m }))}
-                          className={`w-full text-left text-[13px] font-mono px-3 py-2 rounded-lg truncate transition flex items-center gap-2 ${
-                            form.model === m
-                              ? "bg-emerald-600 text-white"
-                              : "hover:bg-zinc-100 dark:hover:bg-white/10"
-                          }`}
-                          title={m}
-                        >
-                          {isFreeModel(m) && <span className="shrink-0">🎁</span>}
-                          <span className="truncate">{m}</span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </section>
 
-              <section className="space-y-3">
-                <p className="text-[13px] font-semibold">الموديل المختار</p>
-                <label className="block">
-                  <input
-                    value={form.model}
-                    onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
-                    placeholder="اختر من القائمة أعلاه أو اكتب اسم الموديل"
-                    dir="ltr"
-                    list="provider-models-list"
-                    autoComplete="off"
-                    aria-label="الموديل المختار"
-                    className="w-full rounded-xl border border-emerald-500/50 dark:border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-500/5 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <datalist id="provider-models-list">
-                    {models.slice(0, 500).map((m) => (
-                      <option key={m} value={m} />
-                    ))}
-                  </datalist>
-                </label>
-                {modelNotInList && (
-                  <p className="text-xs leading-5 rounded-lg px-3 py-2 border bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300" role="alert">
-                    تنبيه: هذا الموديل غير موجود في قائمة المزود ({models.length} موديل). قد يفشل الرد بخطأ 404 — اختر اسماً من القائمة أعلاه.
-                  </p>
-                )}
-              </section>
-            </>
+                    {isOpen && (
+                      <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-zinc-200 dark:border-white/10">
+                        {!p.needsKey || p.local ? (
+                          <p className="text-[12px] leading-5 text-zinc-600 dark:text-zinc-400">
+                            {p.id === "ollama"
+                              ? "تأكد أن Ollama يعمل على جهازك (ollama serve) وأن الموديل محمّل."
+                              : "لا يحتاج مفتاحاً — تأكد أن الخدمة تعمل محلياً على جهازك."}
+                          </p>
+                        ) : (
+                          <label className="block">
+                            <span className="flex items-center justify-between gap-2 text-[12px] font-medium mb-1.5">
+                              <span className="flex items-center gap-1.5">
+                                <KeyRound size={13} className="text-zinc-500 dark:text-zinc-400" /> API Key
+                              </span>
+                              {p.keyUrl && (
+                                <a
+                                  href={p.keyUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline"
+                                >
+                                  احصل على مفتاح <ExternalLink size={11} />
+                                </a>
+                              )}
+                            </span>
+                            <div className="relative">
+                              <input
+                                type={showKey[p.id] ? "text" : "password"}
+                                value={keyValue}
+                                onChange={(e) =>
+                                  setDrafts((d) => ({ ...d, [p.id]: { ...d[p.id], apiKey: e.target.value } }))
+                                }
+                                placeholder="sk-..."
+                                dir="ltr"
+                                autoComplete="off"
+                                spellCheck={false}
+                                aria-label={`مفتاح ${p.label}`}
+                                className="w-full rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2 pe-9 text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowKey((s) => ({ ...s, [p.id]: !s[p.id] }))}
+                                aria-label={showKey[p.id] ? "إخفاء المفتاح" : "إظهار المفتاح"}
+                                className="absolute left-1 top-1/2 -translate-y-1/2 p-1.5 rounded text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/10"
+                              >
+                                {showKey[p.id] ? <EyeOff size={14} /> : <Eye size={14} />}
+                              </button>
+                            </div>
+                          </label>
+                        )}
+
+                        {p.id === CUSTOM_PROVIDER_ID && (
+                          <label className="block">
+                            <span className="flex items-center gap-1.5 text-[12px] font-medium mb-1.5">
+                              <Link2 size={13} className="text-zinc-500 dark:text-zinc-400" /> Base URL
+                            </span>
+                            <input
+                              value={effectiveBaseURL}
+                              onChange={(e) =>
+                                setDrafts((d) => ({ ...d, [p.id]: { ...d[p.id], baseURL: e.target.value } }))
+                              }
+                              placeholder="https://your-agent-url/api/v1"
+                              dir="ltr"
+                              autoComplete="off"
+                              aria-label="رابط المزود المخصص"
+                              className="w-full rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2 text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            />
+                          </label>
+                        )}
+
+                        {p.local && (
+                          <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400" dir="ltr">
+                            {p.baseURL}
+                          </p>
+                        )}
+
+                        <button
+                          onClick={() => void runTest(p.id)}
+                          disabled={busy}
+                          className="w-full flex items-center justify-center gap-1.5 text-[13px] font-semibold px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-60"
+                        >
+                          {busy ? <Loader2 size={14} className="animate-spin" /> : <PlugZap size={14} />}
+                          {busy ? "جاري اختبار الاتصال..." : "اختبار الاتصال وحفظ"}
+                        </button>
+
+                        {msg && msg.text && (
+                          <div
+                            role={msg.ok ? "status" : "alert"}
+                            className={`flex items-start gap-1.5 text-[12px] rounded-lg px-2.5 py-2 border leading-5 ${
+                              msg.ok
+                                ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                                : "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300"
+                            }`}
+                          >
+                            {msg.ok ? (
+                              <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
+                            ) : (
+                              <XCircle size={14} className="mt-0.5 shrink-0" />
+                            )}
+                            <span className="break-words">{msg.text}</span>
+                          </div>
+                        )}
+
+                        {status === "connected" && (
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {cfg?.models.length ?? 0} موديل محفوظ
+                            </span>
+                            <button
+                              onClick={() => void refreshModels(p.id)}
+                              disabled={busy}
+                              className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full border border-zinc-300 dark:border-white/15 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50"
+                            >
+                              <RefreshCw size={11} /> تحديث قائمة الموديلات
+                            </button>
+                            {confirmId === p.id ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px]">
+                                <span className="text-red-600 dark:text-red-400">إزالة المفتاح؟</span>
+                                <button
+                                  onClick={() => removeKey(p.id)}
+                                  className="px-2 py-1 rounded-full bg-red-600 text-white font-semibold"
+                                >
+                                  تأكيد
+                                </button>
+                                <button
+                                  onClick={() => setConfirmId(null)}
+                                  className="px-2 py-1 rounded-full border border-zinc-300 dark:border-white/15"
+                                >
+                                  إلغاء
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => setConfirmId(p.id)}
+                                className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full border border-red-300 dark:border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
+                              >
+                                <Trash2 size={11} /> إزالة المفتاح
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <p className="text-[10.5px] leading-4 text-zinc-500 dark:text-zinc-400">
+                          المفتاح يُحفظ في متصفحك فقط ويُرسل عبر الـ Backend إلى {providerLabel(p.id)} — لا يظهر في اللوجات.
+                        </p>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
           )}
 
           {tab === "appearance" && (
@@ -498,22 +661,32 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
         </div>
 
         <div className="flex gap-2 px-5 py-3.5 border-t border-zinc-200 dark:border-white/10 shrink-0 bg-white dark:bg-[#2f2f2f]">
-          <button
-            onClick={() => {
-              onSave(form);
-              onClose();
-            }}
-            disabled={!form.model.trim()}
-            className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-2.5 transition disabled:opacity-40"
-          >
-            حفظ الإعدادات
-          </button>
-          <button
-            onClick={onClose}
-            className="px-5 rounded-xl border border-zinc-300 dark:border-white/15 text-sm hover:bg-zinc-100 dark:hover:bg-white/10 transition"
-          >
-            إلغاء
-          </button>
+          {tab === "providers" ? (
+            <button
+              onClick={onClose}
+              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-2.5 transition"
+            >
+              تم
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  onSave(form);
+                  onClose();
+                }}
+                className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-2.5 transition"
+              >
+                حفظ الإعدادات
+              </button>
+              <button
+                onClick={onClose}
+                className="px-5 rounded-xl border border-zinc-300 dark:border-white/15 text-sm hover:bg-zinc-100 dark:hover:bg-white/10 transition"
+              >
+                إلغاء
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>
