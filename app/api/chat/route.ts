@@ -1,7 +1,12 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { streamText, type CoreMessage } from "ai";
 
-export const runtime = "edge";
+// يعمل على Node.js لا Edge: حزمة Edge (sandbox) تفشل تحميلها في بيئة التطوير على
+// ويندوز عندما يحتوي مسار المشروع مسافة (TypeError: Cannot read properties of
+// undefined reading 'default' داخل edge-server)، فيعيد 500 صفحة HTML بدل JSON
+// قبل الوصول لأي مزود — فتتعطل معه السلسلة الاحتياطية كلها. البث يعمل على
+// Node.js أيضاً (ReadableStream)، فلا حاجة لـ Edge هنا.
+export const runtime = "nodejs";
 export const maxDuration = 60;
 
 interface Attachment {
@@ -51,6 +56,38 @@ function normalizeBaseURL(raw?: string): string {
     return FALLBACK_BASE_URL;
   }
   return url.replace(/\/+$/, "");
+}
+
+/**
+ * مفتاح الخادم (من env) حسب المزود — يُستخدم فقط عند غياب مفتاح المتصفح.
+ * القيم تُقرأ من أسماء البيئة الموثقة في .env.example. يعيد "" عند غيابها.
+ */
+function serverKeyFor(baseURL: string): string {
+  const s = baseURL.toLowerCase();
+  const table: Array<[string, string[]]> = [
+    ["api.openai.com", ["OPENAI_API_KEY"]],
+    ["openrouter", ["OPENROUTER_API_KEY"]],
+    ["api.deepseek.com", ["DEEPSEEK_API_KEY"]],
+    ["api.groq.com", ["GROQ_API_KEY"]],
+    ["generativelanguage.googleapis", ["GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"]],
+    ["api.mistral.ai", ["MISTRAL_API_KEY"]],
+    ["api.together.xyz", ["TOGETHER_API_KEY"]],
+    ["api.x.ai", ["XAI_API_KEY"]],
+    ["api.perplexity.ai", ["PERPLEXITY_API_KEY"]],
+    ["api.fireworks.ai", ["FIREWORKS_API_KEY"]],
+    ["api.cohere.ai", ["COHERE_API_KEY"]],
+    ["opencode.ai", ["OPENCODE_ZEN_API_KEY"]],
+  ];
+  for (const [match, names] of table) {
+    if (s.includes(match)) {
+      for (const n of names) {
+        const v = process.env[n]?.trim();
+        if (v) return v;
+      }
+      return "";
+    }
+  }
+  return "";
 }
 
 /** حارس SSRF: يمنع البروتوكولات الخطيرة وعناوين الميتاداتا السحابية وuserinfo */
@@ -168,10 +205,57 @@ function friendlyError(status: number, raw: string): string {
   return clean ? `خطأ ${status}: ${clean}` : `خطأ ${status}: خطأ غير معروف من المزود.`;
 }
 
-/** خطأ JSON عربي موحد — يلتقطه useChat في error.message وتعرضه الواجهة */
-function jsonErr(message: string, status: number) {
+/**
+ * يستخرج حالة HTTP من خطأ AI SDK (APICallError.statusCode) أولاً ثم من نص
+ * الرسالة، ويفترض 500. ضروري لأن رسائل مثل "Incorrect API key" من OpenAI
+ * لا تتضمن رقم الحالة نصياً رغم أن upstream يعيد 401 فعلاً.
+ */
+function statusFromError(error: unknown, message: string): number {
+  const sc = (error as { statusCode?: unknown } | null)?.statusCode;
+  if (typeof sc === "number" && sc >= 400 && sc <= 599) return sc;
+  const m = /status\s*(\d{3})/i.exec(message);
+  const s = m ? parseInt(m[1], 10) : 500;
+  return s >= 400 && s <= 599 ? s : 500;
+}
+
+/** رمز خطأ ثابت للواجهة والسجلات */
+function statusToCode(status: number): string {
+  if (status === 400) return "bad_request";
+  if (status === 401 || status === 403) return "unauthorized";
+  if (status === 404) return "not_found";
+  if (status === 408) return "timeout";
+  if (status === 402) return "payment_required";
+  if (status === 413) return "payload_too_large";
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "provider_error";
+  return "server_error";
+}
+
+/** اسم المزود للتشخيص — الـ host فقط، بدون أي أسرار */
+function providerName(baseURL: string): string {
+  try {
+    return new URL(baseURL).hostname.slice(0, 100);
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * خطأ JSON عربي موحد: { error: { code, message, provider } } — يلتقطه useChat
+ * في error.message وتعرضه الواجهة. لا يتضمن المفتاح أبداً (لا هنا ولا في السجلات).
+ */
+function jsonErr(message: string, status: number, baseURL?: string) {
   const safe = status >= 400 && status <= 599 ? status : 500;
-  return Response.json({ error: message }, { status: safe });
+  return Response.json(
+    {
+      error: {
+        code: statusToCode(safe),
+        message,
+        ...(baseURL ? { provider: providerName(baseURL) } : {}),
+      },
+    },
+    { status: safe }
+  );
 }
 
 export async function POST(req: Request) {
@@ -238,12 +322,12 @@ async function handleChat(req: Request) {
   const baseURL = normalizeBaseURL(parsed.baseURL);
   const blocked = baseURLBlockedReason(baseURL);
   if (blocked) {
-    return jsonErr(blocked, 400);
+    return jsonErr(blocked, 400, baseURL);
   }
-  // مفتاح البيئة يخص OpenAI فقط — لا ترسله لمزود آخر فيسبب 401 مضللاً
-  const isOpenAI = baseURL.includes("api.openai.com");
-  const rawKey =
-    parsed.apiKey?.trim() || (isOpenAI ? process.env.OPENAI_API_KEY?.trim() || "" : "");
+  // مفاتيح الخادم (env) حسب المزود — تُستخدم فقط عند غياب مفتاح المتصفح.
+  // «مفتاحي الخاص» من الواجهة يبقى مدعوماً ويُقدَّم دائماً عند وجوده.
+  // لا يُرسل مفتاح مزودٍ لآخر فيسبب 401 مضللاً.
+  const rawKey = parsed.apiKey?.trim() || serverKeyFor(baseURL);
   const modelName = parsed.model?.trim().slice(0, 200) || "gpt-4o-mini";
   const systemPrompt = parsed.systemPrompt?.trim().slice(0, 4000);
   const temperature =
@@ -290,17 +374,17 @@ async function handleChat(req: Request) {
           : (await res.text().catch(() => "")).trim();
         if (text) return textToDataStream(text);
         // رد فارغ من الوكيل — لا نكمل لـ streamText حتى لا نضلل المستخدم
-        return jsonErr("الوكيل رد بنجاح لكن بدون نص — تحقق من مخرجات الـ workflow.", 502);
+        return jsonErr("الوكيل رد بنجاح لكن بدون نص — تحقق من مخرجات الـ workflow.", 502, baseURL);
       }
       const errText = await res.text().catch(() => "");
-      return jsonErr(friendlyError(res.status, errText), res.status);
+      return jsonErr(friendlyError(res.status, errText), res.status, baseURL);
     } catch (fallbackErr) {
       // بدون المفتاح: نسجل الرابط والرسالة فقط
       console.error("[/api/chat] agent fetch error:", {
         baseURL,
         message: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
       });
-      return jsonErr("خطأ 502: تعذر الوصول للوكيل — تحقق من الرابط وأن الـ workflow نشط.", 502);
+      return jsonErr("خطأ 502: تعذر الوصول للوكيل — تحقق من الرابط وأن الـ workflow نشط.", 502, baseURL);
     }
   }
 
@@ -325,9 +409,10 @@ async function handleChat(req: Request) {
     return result.toDataStreamResponse({
       getErrorMessage: (error) => {
         const message = error instanceof Error ? error.message : "Unknown error";
-        const m = /status\s*(\d{3})/i.exec(message);
-        const status = m ? parseInt(m[1], 10) : 500;
-        return JSON.stringify({ error: friendlyError(status, message) });
+        const status = statusFromError(error, message);
+        return JSON.stringify({
+          error: { code: statusToCode(status), message: friendlyError(status, message) },
+        });
       },
     });
   } catch (err) {
@@ -335,9 +420,7 @@ async function handleChat(req: Request) {
     // سجل كامل بدون المفتاح
     console.error("[/api/chat] stream setup error:", { baseURL, model: modelName, message });
     // خطأ واضح للواجهة بدل التعليق — JSON يلتقطه useChat وتعرضه بطاقة الخطأ
-    const statusMatch = /status\s*(\d{3})/i.exec(message);
-    const parsedStatus = statusMatch ? parseInt(statusMatch[1], 10) : 500;
-    const status = parsedStatus >= 400 && parsedStatus <= 599 ? parsedStatus : 500;
-    return jsonErr(friendlyError(status, message), status);
+    const status = statusFromError(err, message);
+    return jsonErr(friendlyError(status, message), status, baseURL);
   }
 }

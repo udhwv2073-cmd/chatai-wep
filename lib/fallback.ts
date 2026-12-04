@@ -20,6 +20,19 @@ export function isRetryableStatus(status: number): boolean {
   return RETRYABLE_STATUS.has(status);
 }
 
+/** رمز خطأ ثابت يطابق خادم /api/chat */
+export function statusToCode(status: number): string {
+  if (status === 400) return "bad_request";
+  if (status === 401 || status === 403) return "unauthorized";
+  if (status === 404) return "not_found";
+  if (status === 408) return "timeout";
+  if (status === 402) return "payment_required";
+  if (status === 413) return "payload_too_large";
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "provider_error";
+  return "server_error";
+}
+
 /** سبب عربي قصير يعرض تحت الرد عند التحويل. */
 export function reasonFor(status: number | null, network: boolean): string {
   if (network) return "تعذّر الوصول للمزود الأول";
@@ -111,11 +124,21 @@ export async function fetchWithFallback(
         // ignore
       }
       if (i === attempts.length - 1) {
-        // لا بديل — أعد بناء استجابة خطأ ليقرأها useChat
-        return new Response(JSON.stringify({ error: `خطأ ${res.status}: تعذّر إتمام الطلب حتى بعد السلسلة الاحتياطية.` }), {
-          status: res.status,
-          headers: { "Content-Type": "application/json" },
-        });
+        // لا بديل مختلف متبقٍ — أعد بناء استجابة خطأ بنفس الشكل المنظم للخادم،
+        // مع ذكر السبب الحقيقي الأخير وعدد المحاولات الفعلية.
+        const reason = reasonFor(res.status, false);
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: statusToCode(res.status),
+              message: `خطأ ${res.status}: تعذّر إتمام الطلب حتى بعد ${attempts.length} ${attempts.length === 1 ? "محاولة" : "محاولات"} — السبب الأخير: ${reason}.`,
+            },
+          }),
+          {
+            status: res.status,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
       }
       continue;
     } catch (err) {

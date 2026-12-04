@@ -9,6 +9,7 @@ import { connectionFor } from "@/lib/providers";
 import ModelPicker from "./ModelPicker";
 import { estimateTokens } from "@/lib/tokens";
 import { logUsage, resolveCostUSD } from "@/lib/usage";
+import { parseChatError } from "@/lib/chat-error";
 
 interface Props {
   settings: AgentSettings;
@@ -180,7 +181,7 @@ export default function CompareView({ settings, onSave, onSettingsChange, onOpen
         ))}
         {chat.error && (
           <p className="text-xs text-red-600 dark:text-red-400 leading-6" dir="rtl">
-            {chat.error.message}
+            {parseChatError(chat.error.message).message}
           </p>
         )}
       </div>

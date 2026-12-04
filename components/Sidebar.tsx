@@ -129,6 +129,9 @@ export default function Sidebar({
                 <div className="relative">
                   <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400" />
                   <input
+                    type="search"
+                    name="chat-search"
+                    autoComplete="off"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     data-conv-search

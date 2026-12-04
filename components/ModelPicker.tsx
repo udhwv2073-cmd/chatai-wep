@@ -218,6 +218,7 @@ export default function ModelPicker({
               <Search size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
               <input
                 ref={searchRef}
+                name="model-search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onSearchKeyDown}

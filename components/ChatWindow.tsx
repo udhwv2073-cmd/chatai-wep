@@ -13,6 +13,7 @@ import { estimateTokens } from "@/lib/tokens";
 import { buildAttempts, fetchWithFallback, type FallbackAttempt } from "@/lib/fallback";
 import { classifyQuery, type RouterLevel } from "@/lib/router";
 import { listUsage, logUsage, resolveCostUSD } from "@/lib/usage";
+import { parseChatError } from "@/lib/chat-error";
 import { addPrompt, loadPrompts, removePrompt, type CustomPrompt } from "@/lib/prompts";
 import { compressImage, readTextFile, isTextFile, MAX_ATTACHMENTS } from "@/lib/images";
 
@@ -320,18 +321,7 @@ export default function ChatWindow({
     lastLoggedError.current = key;
     const s = settingsRef.current;
     const used = usedRef.current ?? { providerId: s.activeProviderId, model: s.model, baseURL: "" };
-    const m = /status\s*(\d{3})/i.exec(error.message || "");
-    const status = m ? parseInt(m[1], 10) : undefined;
-    let parsedStatus: number | undefined = status;
-    try {
-      const p = JSON.parse(error.message) as { error?: string };
-      if (typeof p?.error === "string") {
-        const mm = /\b(4\d\d|5\d\d)\b/.exec(p.error);
-        if (mm) parsedStatus = parseInt(mm[1], 10);
-      }
-    } catch {
-      // ليست JSON — تجاهل
-    }
+    const parsedStatus = parseChatError(error.message || "").status;
     logUsage({
       conversationId: conversationId ?? undefined,
       kind: "chat",
@@ -805,23 +795,8 @@ export default function ChatWindow({
           ))}
 
           {error && (() => {
-            // useChat قد يعيد JSON نصي {"error":"..."} — استخرج الرسالة العربية منه
-            const raw = error.message || "حدث خطأ من المزود.";
-            // الخادم يرجع JSON بشكل {"error":"..."} — جرّب التحليل الكامل أولاً ثم الـ regex
-            let friendly = raw;
-            try {
-              const parsed = JSON.parse(raw) as { error?: unknown };
-              if (parsed && typeof parsed.error === "string" && parsed.error.trim()) {
-                friendly = parsed.error;
-              } else {
-                throw new Error("no-error-field");
-              }
-            } catch {
-              const m = /"error"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
-              if (m) {
-                try { friendly = JSON.parse(`"${m[1]}"`); } catch { friendly = m[1]; }
-              }
-            }
+            // useChat قد يعيد JSON نصياً — استخرج الرسالة العربية منه (يدعم الشكلين القديم والجديد)
+            const friendly = parseChatError(error.message || "").message;
             return (
             <div
               dir="rtl"

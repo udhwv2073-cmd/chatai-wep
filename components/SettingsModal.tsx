@@ -466,13 +466,14 @@ export default function SettingsModal({ open, initial, initialTab, onClose, onSa
                             <div className="relative">
                               <input
                                 type={showKey[p.id] ? "text" : "password"}
+                                name={`provider-${p.id}-apikey`}
                                 value={keyValue}
                                 onChange={(e) =>
                                   setDrafts((d) => ({ ...d, [p.id]: { ...d[p.id], apiKey: e.target.value } }))
                                 }
                                 placeholder="sk-..."
                                 dir="ltr"
-                                autoComplete="off"
+                                autoComplete="new-password"
                                 spellCheck={false}
                                 aria-label={`مفتاح ${p.label}`}
                                 className="w-full rounded-lg border border-zinc-300 dark:border-white/15 bg-transparent px-3 py-2 pe-9 text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -495,6 +496,7 @@ export default function SettingsModal({ open, initial, initialTab, onClose, onSa
                               <Link2 size={13} className="text-zinc-500 dark:text-zinc-400" /> Base URL
                             </span>
                             <input
+                              name="provider-custom-baseurl"
                               value={effectiveBaseURL}
                               onChange={(e) =>
                                 setDrafts((d) => ({ ...d, [p.id]: { ...d[p.id], baseURL: e.target.value } }))
